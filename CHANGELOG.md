@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- `python -m oss_backtest_kit.checkup --demo --html report.html`: generate a report from built-in synthetic data without a checkout or matplotlib. Markdown and HTML prominently label it as a synthetic demo. Source files, `--trials` and source-only options cannot be combined with `--demo`; conflicts are listed together.
+
 ## 0.2.0
 
 Overfitting checkup.

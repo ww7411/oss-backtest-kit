@@ -14,6 +14,10 @@ Run from the project root (prints both Markdown reports):
 The same checks are available for your own results from the command line:
 
     python -m oss_backtest_kit.checkup <result file or folder> --trials N
+
+Installed packages also include a one-command synthetic demo:
+
+    python -m oss_backtest_kit.checkup --demo --html report.html
 """
 
 import argparse
@@ -25,11 +29,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
 from oss_backtest_kit.checkup import checkup  # noqa: E402
-
-
-def overfitted_group(seed=0, days=365, variants=40):
-    """Pure noise, 1% daily volatility: any 'edge' in the best variant is luck."""
-    return np.random.default_rng(seed).normal(0.0, 0.01, (days, variants))
+from oss_backtest_kit._demo import overfitted_group  # noqa: E402
 
 
 def robust_group(seed=0, days=730, variants=6, edge=0.0025):
@@ -42,8 +42,11 @@ def robust_group(seed=0, days=730, variants=6, edge=0.0025):
 def run(seed=0):
     """Return {group name: Report} for the two groups (deterministic for a seed)."""
     # every variant tried is saved here, so the number of variants is the real total of trials
-    return {"overfitted": checkup(overfitted_group(seed), n_trials=40),
-            "robust": checkup(robust_group(seed), n_trials=6)}
+    reports = {"overfitted": checkup(overfitted_group(seed), n_trials=40),
+               "robust": checkup(robust_group(seed), n_trials=6)}
+    for rep in reports.values():
+        rep.is_demo = True
+    return reports
 
 
 def main(argv=None):

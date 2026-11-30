@@ -1,34 +1,72 @@
 # oss-backtest-kit
 
+**Run an overfitting checkup on an existing backtest: read freqtrade results or CSV directly.**
+
+![Overfitting checkup report: Synthetic demo, FAIL, PSR 0.950, DSR 0.297, PBO 0.79](https://raw.githubusercontent.com/ww7411/oss-backtest-kit/main/examples/checkup_preview.png)
+
+[Read the full sample report](https://github.com/ww7411/oss-backtest-kit/blob/main/examples/checkup_sample.md), including every check, explanation and threshold. **Synthetic demo, not a trading result:** the best of 40 pure-noise variants has annualised Sharpe 1.66 and PSR 0.950, but DSR falls to 0.297 after counting all 40 tries; PBO is 0.79 and the overall verdict is FAIL.
+
+## Try it in 30 seconds
+
+Install the released version, then print the same report with three lines of Python (no result file needed):
+
+```bash
+python -m pip install oss-backtest-kit==0.2.0
+```
+
+```python
+from numpy.random import default_rng
+from oss_backtest_kit.checkup import checkup
+print(checkup(default_rng(0).normal(0, 0.01, (365, 40)), n_trials=40).to_markdown())
+```
+
+Have your own results? Replace `my_result.zip` with your result file or folder. **`--trials 20` is an example: replace 20 with the actual total number of versions tried, including unsaved ones.**
+
+```bash
+python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html
+```
+
+Open `report.html` locally. Use a CSV path in the same command for CSV input. Nothing is downloaded and no account is needed. See the [input quick reference](#your-results-quick-reference) below.
+
+Prefer Colab? [Run the quick start notebook](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb): install 0.2.0, then display the synthetic checkup report before the engine tutorial.
+
+**Available after installing 0.3.0:** the candidate adds a one-command synthetic demo (no result file or matplotlib needed):
+
+```bash
+python -m oss_backtest_kit.checkup --demo --html report.html
+```
+
+For a real export, [reproduce the freqtrade 2026.10 futures checkup](https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md): 43 daily returns, single-result PBO `n/a`, and drawdown from realised equity.
+
+### Your results: quick reference
+
+- **freqtrade:** choose the actual `backtest-result-*.zip` in `user_data/backtest_results/`, or the result `.json` on older exports. Keep the zip's original name. Do not choose `.last_result.json`, `*.meta.json`, `*_config.json`, strategy-parameter files or Hyperopt output. For several strategies in one file, add `--strategy NAME`. Drawdown uses realised equity from closed trades; it excludes open-position losses.
+- **CSV:** a header and two columns are enough: `date,return` or `date,equity`, as below. Dates are sorted ISO dates in UTC. Returns are fractions: **0.01 = 1%**, not 1. Equity is the account value, not a percentage. Use one format per file.
+
+```csv
+date,return
+2024-01-01,0.01
+2024-01-02,-0.005
+```
+
+```csv
+date,equity
+2024-01-01,1000
+2024-01-02,1010
+2024-01-03,1004.95
+```
+
+These snippets show the format only. **Fewer than 30 daily returns are refused**; supply at least 30 daily returns, or 31 daily equity points. Multiple rows per day do not increase the daily count. Fewer than 180 observations cannot pass; serial dependence can reduce the effective sample further.
+
+- **`--trials`:** count every version tried, including discarded or unsaved versions. The number of saved files can understate the search. Without a supplied total the report can be at most CAUTION.
+- **PBO:** needs multiple candidate results covering the same period, with at least 30 common daily returns. Put one result per variant in a folder and pass that folder as the input. A single result reports PBO as `n/a`.
+- **Exit codes:** `0` means a report was generated, even when its verdict is FAIL; `2` means a parameter, input or report-writing failure (including insufficient input). See stderr for the specific reason.
+
 [![CI](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/oss-backtest-kit.svg)](https://pypi.org/project/oss-backtest-kit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/oss-backtest-kit.svg)](https://pypi.org/project/oss-backtest-kit/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ww7411/oss-backtest-kit/blob/main/LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb)
-
-**Run an overfitting checkup on a backtest you already have (freqtrade result or CSV, one command).** Is your backtest real, or did you just try enough ideas until one looked good? A small, honest toolkit for crypto futures research: verified public data, a no-look-ahead backtest engine, and the statistics that tell you how much of your Sharpe ratio is luck.
-
-## Try it in 30 seconds
-
-Check a backtest you already have (a freqtrade result `.zip` / `.json`, a CSV of returns or equity, or a folder of results; nothing is downloaded and no account is needed):
-
-```
-pip install oss-backtest-kit
-python -m oss_backtest_kit.checkup <your result file or folder> --trials N
-```
-
-No result at hand? The statistics also work on any array of returns:
-
-```
-pip install oss-backtest-kit
-python -c "import numpy as np; from oss_backtest_kit import stats; r = np.random.default_rng(0).normal(0.0005, 0.01, 500); print('PSR', stats.psr(r)); print('DSR', stats.dsr(r, n_trials=20, trial_sharpes=[0.01, 0.03, 0.02])[0])"
-```
-
-The second number is lower than the first: the Deflated Sharpe Ratio charges you for the 20 variants you tried.
-
-![Equity curve of the best of 9 variants with PSR and DSR computed by the library; synthetic data, not a trading result](https://raw.githubusercontent.com/ww7411/oss-backtest-kit/main/examples/equity_psr_dsr.png)
-
-*Synthetic data, not a trading result. The best of 9 moving-average variants has an average return just above zero (Sharpe ratio slightly positive, PSR 0.53), but the equity curve still ends a little below its start (0.97), because volatility drags down compounded growth; after charging for the 9 tries the DSR is 0.07, so there is no evidence of skill. Reproduce it with `examples/equity_psr_dsr.py`.*
 
 ## Highlights
 
@@ -58,7 +96,7 @@ This project is for **research and education only**. It is **not investment advi
 
 ## Status
 
-Early release (version 0.2.0). The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
+Early release (version 0.3.0 candidate, not yet published; the available install and Colab examples use 0.2.0). The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
 
 ## Requirements and install
 
@@ -93,14 +131,18 @@ Run the moving-average crossover example (synthetic data, nothing downloaded):
 python3 examples/ma_crossover.py
 ```
 
-Draw the effect chart above (needs matplotlib, an optional extra that is not a runtime dependency):
+![Equity curve of the best of 9 variants with PSR and DSR computed by the library; synthetic data, not a trading result](https://raw.githubusercontent.com/ww7411/oss-backtest-kit/main/examples/equity_psr_dsr.png)
+
+*Synthetic data, not a trading result. The best of 9 moving-average variants has an average return just above zero (Sharpe ratio slightly positive, PSR 0.53), but the equity curve still ends a little below its start (0.97), because volatility drags down compounded growth; after charging for the 9 tries the DSR is 0.07, so there is no evidence of skill. Reproduce it with `examples/equity_psr_dsr.py`.*
+
+Draw this engine example chart (needs matplotlib, an optional extra that is not a runtime dependency):
 
 ```
 pip install -e ".[examples]"
 python3 examples/equity_psr_dsr.py
 ```
 
-Or open the [quick start notebook in Colab](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb) (synthetic data, no download).
+Or open the [quick start notebook in Colab](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb): the synthetic checkup report comes first, followed by this engine tutorial. Installation needs internet; calculations download no data.
 
 Use the statistics:
 

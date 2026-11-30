@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oss-backtest-kit"
-version = "0.2.0"
-description = "A small, generic toolkit for crypto strategy research and backtest statistics."
+version = "0.3.0"
+description = "Overfitting checkups for existing freqtrade or CSV backtest results."
 requires-python = ">=3.9"
 readme = "README.md"
 license = "MIT"

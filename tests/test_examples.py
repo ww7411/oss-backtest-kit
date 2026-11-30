@@ -3,7 +3,10 @@
 import io
 import json
 import os
+import re
+import shlex
 import struct
+import subprocess
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -79,9 +82,33 @@ def test_notebook_is_valid_and_clean():
     for home_dir in ("/Us" + "ers/", "/ho" + "me/", "\\\\Us" + "ers\\\\"):
         assert home_dir not in text
     assert all(not c.get("outputs") for c in nb.cells if c.cell_type == "code")
+    assert all(c.execution_count is None for c in nb.cells if c.cell_type == "code")
 
 
-def test_notebook_code_cells_run_offline_without_the_install_cell():
+@pytest.fixture
+def no_network(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("the example must not touch the network")
+    monkeypatch.setattr("socket.socket.connect", refuse)
+    monkeypatch.setattr("socket.socket.connect_ex", refuse)
+
+
+def test_notebook_first_calculation_displays_checkup(capsys, no_network):
+    cells = _notebook()["cells"]
+    assert [c["cell_type"] for c in cells[:2]] == ["code", "code"]
+    install = "".join(cells[0]["source"])
+    assert '%pip install -q "oss-backtest-kit==0.2.0"' in install
+    scope = {}
+    exec(compile("".join(cells[1]["source"]), "<first calculation>", "exec"), scope)
+    report = scope["report"]
+    assert capsys.readouterr().out == f"# Synthetic demo\n\nNot a trading result.\n\n{report.to_markdown()}\n"
+    assert report.overall == "fail" and report.n_obs == 365 and report.n_trials == 40
+    assert report.metric("dsr").shown == "0.297" and report.metric("pbo").shown == "0.79"
+    sample = (ROOT / "examples" / "checkup_sample.md").read_text(encoding="ascii")
+    assert sample.endswith(report.to_markdown())
+
+
+def test_notebook_code_cells_run_offline_without_the_install_cell(no_network):
     pytest.importorskip("matplotlib")
     import matplotlib
     matplotlib.use("Agg")
@@ -94,6 +121,39 @@ def test_notebook_code_cells_run_offline_without_the_install_cell():
             exec(compile(src, "<cell>", "exec"), scope)
     assert "best variant (fast, slow): (10, 30)" in buf.getvalue()
     assert np.isclose(scope["dsr_value"], equity_psr_dsr.compute()["dsr"])
+
+
+def test_freqtrade_checkup_documented_command(tmp_path):
+    doc = (ROOT / "examples" / "freqtrade_checkup.md").read_text(encoding="ascii")
+    assert "Existing output files are overwritten." in doc
+    assert "Use new output filenames or an empty output directory" in doc
+    command = re.search(r"```bash\n(.*?)\n```", doc, re.S)
+    assert command
+    argv = shlex.split(command.group(1).replace("\\\n", ""))
+    assert argv.pop(0) == "PYTHONPATH=src"
+    assert argv[:3] == ["python", "-m", "oss_backtest_kit.checkup"]
+    assert argv[3] == ("tests/data/real_freqtrade_2026_10_futures/"
+                       "backtest-result-2026-11-24_03-53-16.json")
+    argv[0], argv[3] = sys.executable, str(ROOT / argv[3])
+    run = subprocess.run(argv, cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(ROOT / "src")),
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    assert run.stderr == ""
+    markdown = (tmp_path / "freqtrade-checkup.md").read_text(encoding="ascii")
+    html = (tmp_path / "freqtrade-checkup.html").read_text(encoding="ascii")
+    assert run.stdout.rstrip() == markdown.rstrip()
+    excerpt = re.search(r"```text\n(.*?)\n```", doc, re.S)
+    assert excerpt
+    assert all(line in markdown for line in excerpt.group(1).splitlines())
+    assert "43 returns (2026-10-10 to 2026-11-21)" in html
+    assert ('<td>PBO (backtest overfitting)</td><td>n/a</td>'
+            '<td><span class="v info">- INFO</span></td>') in html
+    for rendered in (markdown, html):
+        assert "Equity basis: realised: built from closed trades only" in rendered
+        assert "Open positions are not marked to market" in rendered
+        assert "No deflation applied" in rendered
+    readme = (ROOT / "README.md").read_text(encoding="ascii")
+    assert "https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md" in readme
 
 
 def test_b4_1_example_runs_offline(tmp_path, capsys):

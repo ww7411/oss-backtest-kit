@@ -1,6 +1,8 @@
 include CHANGELOG.md
 include LICENSE
 recursive-include examples *.py *.png *.ipynb
+include examples/checkup_sample.md
+include examples/freqtrade_checkup.md
 recursive-include tests *.py *.csv *.json *.feather
 include docs/SPEC_B.md
 include docs/social_preview.png

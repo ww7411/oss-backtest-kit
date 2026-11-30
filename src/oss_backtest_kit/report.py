@@ -15,6 +15,7 @@ DISCLAIMER = ("This checkup can only lower the risk of shipping an overfitted ba
               "that a strategy will make money: a result can pass every line and still lose money live.")
 THRESHOLD_NOTE = ("The thresholds are conventions from the literature and practice, not guarantees. "
                   "Do not loosen them to make a result look better; a stricter bar is safer.")
+DEMO_NOTE = "Not a trading result. Generated from synthetic data for demonstration only."
 _MD_SPECIAL = re.compile(r"([\\`*\[\]<>|~&]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9]))")
 _LABELS = {"pass": "PASS", "caution": "CAUTION", "fail": "FAIL", "info": "INFO"}
 MAX_NAMES = 20
@@ -104,8 +105,10 @@ def _facts(rep):
 
 def to_markdown(rep):
     """Markdown report. Deterministic for the same input and seed."""
-    out = ["# Overfitting checkup", "", "> **Read this first.** " + DISCLAIMER, "",
-           "## Summary", "", "Overall: **%s** (the worst verdict below)." % _LABELS[rep.overall], ""]
+    out = ["# Overfitting checkup", "", "> **Read this first.** " + DISCLAIMER, ""]
+    if getattr(rep, "is_demo", False):
+        out += ["> **Synthetic demo.** " + DEMO_NOTE, ""]
+    out += ["## Summary", "", "Overall: **%s** (the worst verdict below)." % _LABELS[rep.overall], ""]
     out += ["- %s: %s" % (k, _md(v)) for k, v in _facts(rep)]
     out += ["", "## Results", "", "| Check | Value | Verdict | What it means |", "|---|---|---|---|"]
     out += ["| %s | %s | %s | %s |" % (_md(m.label), _md_value(m.shown), _LABELS[m.verdict], _md(m.text))
@@ -146,10 +149,11 @@ def to_html(rep):
          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
          "<title>Overfitting checkup</title><style>%s</style></head><body>" % _CSS,
          "<h1>Overfitting checkup</h1>",
-         "<blockquote><strong>Read this first.</strong> %s</blockquote>" % _e(DISCLAIMER),
-         "<h2>Summary</h2>",
-         '<p>Overall: <span class="v %s">%s</span> (the worst verdict below).</p><ul>'
-         % (rep.overall, _LABELS[rep.overall])]
+         "<blockquote><strong>Read this first.</strong> %s</blockquote>" % _e(DISCLAIMER)]
+    if getattr(rep, "is_demo", False):
+        h.append("<blockquote><strong>Synthetic demo.</strong> %s</blockquote>" % _e(DEMO_NOTE))
+    h += ["<h2>Summary</h2>", '<p>Overall: <span class="v %s">%s</span> (the worst verdict below).</p><ul>'
+          % (rep.overall, _LABELS[rep.overall])]
     h += ["<li>%s: %s</li>" % (_e(k), _e(v)) for k, v in _facts(rep)]
     h += ["</ul><h2>Results</h2><table>", _row(["Check", "Value", "Verdict", "What it means"], "th")]
     h += [_row([_e(m.label), _e(m.shown), '<span class="v %s">%s %s</span>' % (m.verdict, _MARK[m.verdict], _LABELS[m.verdict]),

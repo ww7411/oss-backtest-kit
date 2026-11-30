@@ -45,10 +45,11 @@ def test_b4_2_readme_sections():
     assert preview and sample, "Opening must show a Markdown image and full report link"
     for match in (preview, sample):
         assert (ROOT / match.group(1)).is_file(), match.group(1)
-    install = text.index("python -m pip install oss-backtest-kit==0.2.0")
+    install = text.index("python -m pip install oss-backtest-kit==0.3.0")
+    demo = text.index("python -m oss_backtest_kit.checkup --demo --html report.html")
     snippet = text.index("from numpy.random import default_rng")
     own = text.index("python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html")
-    assert preview.start() < sample.start() < text.index("## Try it in 30 seconds") < install < snippet < own
+    assert preview.start() < sample.start() < text.index("## Try it in 30 seconds") < install < demo < snippet < own
     assert own < text.index("## Quick start") < text.index("![Equity curve")
     assert "examples/checkup_preview.png" in text[:install]
     quickref = text.split("### Your results: quick reference")[1].split("\n## ")[0]
@@ -109,8 +110,9 @@ def test_b4_3_changelog_and_version():
     log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert re.findall(r"^## (\S+)", log, flags=re.M)[:3] == [version, "0.2.0", "0.1.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "version %s candidate, not yet published" % version in readme
-    assert "Available after installing 0.3.0:" in readme
+    assert "Version %s is released on PyPI." % version in readme
+    assert "Available after installing" not in readme
+    assert "%s candidate" % version not in readme and "not yet published" not in readme
     assert "python -m oss_backtest_kit.checkup --demo --html report.html" in readme
     assert 'description = "Overfitting checkups for existing freqtrade or CSV backtest results."' in (ROOT / "pyproject.toml").read_text(encoding="ascii")
 

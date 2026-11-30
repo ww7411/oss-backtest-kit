@@ -1,8 +1,8 @@
 # Scan report
 
-The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the local 0.3.0 candidate on 2026-11-30: PASS. No publishing was performed.
+The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the second local sync after the 0.3.0 PyPI release on 2026-11-30: PASS. No publishing was performed.
 
-Local candidate verification: all 58 public text files plus this checksum list are ASCII; the three PNG and four Feather assets match the whole-tree non-ASCII scan. The only additional matches are pre-existing ignored Ruff cache files, excluded from the export and distribution archives. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
+Post-release sync verification: all 58 public text files plus this checksum list are ASCII; the three PNG and four Feather assets match the whole-tree non-ASCII scan. The only additional matches are three pre-existing ignored Ruff cache files, excluded from the export and distribution archives. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
 
 ## 1. Forbidden terms, absolute paths, network and sensitive-looking words
 
@@ -28,7 +28,7 @@ Pictures (`examples/equity_psr_dsr.png`, `examples/checkup_preview.png`, `docs/s
 
 Check: every commit to be pushed has the project identity (`oss-backtest-kit`, with the GitHub no-reply address of that name) as both author and committer, verified with `git log --format='%an %ae | %cn %ce'`. No personal name or address may appear. The check is run on the public repository before any push.
 
-Result (2026-11-30): all existing public commits have that author and committer. This candidate is uncommitted; no Git identity or history was changed.
+Result (2026-11-30): all existing public commits have that author and committer. This post-release sync is uncommitted; no Git identity or history was changed.
 
 ## 4. Numeric literals in src/ (other than 0, 1, 2)
 

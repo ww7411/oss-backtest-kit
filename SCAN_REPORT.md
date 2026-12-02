@@ -1,8 +1,8 @@
 # Scan report
 
-The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the second local sync after the 0.3.0 PyPI release on 2026-11-30: PASS. No publishing was performed.
+The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the 0.4.0 release candidate on 2026-12-03 and passed.
 
-Post-release sync verification: all 58 public text files plus this checksum list are ASCII; the three PNG and four Feather assets match the whole-tree non-ASCII scan. The only additional matches are three pre-existing ignored Ruff cache files, excluded from the export and distribution archives. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
+All 58 public text files plus this checksum list are ASCII. The whole-tree non-ASCII scan found three PNG and four Feather assets. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
 
 ## 1. Forbidden terms, absolute paths, network and sensitive-looking words
 
@@ -28,7 +28,7 @@ Pictures (`examples/equity_psr_dsr.png`, `examples/checkup_preview.png`, `docs/s
 
 Check: every commit to be pushed has the project identity (`oss-backtest-kit`, with the GitHub no-reply address of that name) as both author and committer, verified with `git log --format='%an %ae | %cn %ce'`. No personal name or address may appear. The check is run on the public repository before any push.
 
-Result (2026-11-30): all existing public commits have that author and committer. This post-release sync is uncommitted; no Git identity or history was changed.
+Result (2026-12-03): the public history and 0.4.0 candidate use the project identity for both author and committer.
 
 ## 4. Numeric literals in src/ (other than 0, 1, 2)
 
@@ -40,6 +40,7 @@ Scanned with Python's standard lexer module (the lexer); every numeric literal w
 - Placeholder cost defaults in `engine.py` (fee and slippage for the `base` and `stressed` levels): generic values, to be replaced by the user.
 - Checkup and loaders (new in 0.2.0): grade thresholds (0.95 / 0.90 for PSR and DSR, 0.20 / 0.50 for PBO, Sharpe 1.0 / 0.5), observation limits (30 minimum, 180 for a pass), 100 for percent display, bootstrap defaults (2000, block 5), loader safety limits (5 million CSV rows, 128 MiB of freqtrade JSON, a 20-year span limit, 80% date overlap, 16 minimum days), timestamp range 2009 to 2100, 20 names listed in a report; serial dependence: 1.5 for the autocorrelation time below which rows count as independent, 3 as the smallest effective sample, 4 as the fewest bootstrap blocks. They are conventions from the literature or input guards.
 - Synthetic demo (new in 0.3.0): seed 0, 40 noise variants, 365 daily observations and scale 0.01; the preview uses the same invented inputs.
+- CSV timestamp parsing (0.4.0): integer nanosecond conversion, up to nine fractional digits, and offset minute bounds.
 - Nothing here is a tuned trading parameter.
 
 ```
@@ -142,12 +143,19 @@ src/oss_backtest_kit/engine.py:406: 3
 src/oss_backtest_kit/engine.py:408: 3
 src/oss_backtest_kit/loaders/_series.py:60: 1230768000
 src/oss_backtest_kit/loaders/_series.py:60: 4102444800
-src/oss_backtest_kit/loaders/_series.py:71: 86400
+src/oss_backtest_kit/loaders/_series.py:61: 1970
+src/oss_backtest_kit/loaders/_series.py:62: 1_000_000_000
+src/oss_backtest_kit/loaders/_series.py:63: 86_400
+src/oss_backtest_kit/loaders/_series.py:100: 3600
+src/oss_backtest_kit/loaders/_series.py:100: 60
 src/oss_backtest_kit/loaders/_series.py:101: 1000
-src/oss_backtest_kit/loaders/_series.py:101: 1000
-src/oss_backtest_kit/loaders/_series.py:102: 1000
-src/oss_backtest_kit/loaders/_series.py:132: 59
-src/oss_backtest_kit/loaders/_series.py:134: 60
+src/oss_backtest_kit/loaders/_series.py:104: 1000
+src/oss_backtest_kit/loaders/_series.py:111: 1000
+src/oss_backtest_kit/loaders/_series.py:111: 1000
+src/oss_backtest_kit/loaders/_series.py:112: 1_000_000
+src/oss_backtest_kit/loaders/_series.py:131: 9
+src/oss_backtest_kit/loaders/_series.py:141: 59
+src/oss_backtest_kit/loaders/_series.py:143: 60
 src/oss_backtest_kit/loaders/csvload.py:15: 5_000_000
 src/oss_backtest_kit/loaders/freqtrade_results.py:21: 128
 src/oss_backtest_kit/loaders/freqtrade_results.py:21: 1024

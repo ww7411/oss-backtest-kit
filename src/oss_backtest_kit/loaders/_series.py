@@ -58,6 +58,10 @@ _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DATETIME_RE = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|z|[+-]\d{2}(?::?\d{2})?)?$")
 EPOCH_MIN, EPOCH_MAX = 1230768000, 4102444800  # 2009-01-01 .. 2100-01-01, in seconds
+_EPOCH_ORDINAL = _dt.date(1970, 1, 1).toordinal()
+_NS_PER_SECOND = 1_000_000_000
+_NS_PER_DAY = 86_400 * _NS_PER_SECOND
+_MICROSECOND = _dt.timedelta(microseconds=1)
 
 
 def to_utc_date(value, where):
@@ -67,43 +71,47 @@ def to_utc_date(value, where):
     return _day_of(to_utc_time(value, where))
 
 
-def _day_of(t):
-    return np.datetime64(int(t // 86400), "D")
+def _day_of(timestamp):
+    return np.datetime64(timestamp // _NS_PER_DAY, "D")
 
 
 def to_utc_time(value, where):
-    """Parse a date / datetime / epoch value to UTC seconds since 1970 (float).
+    """Parse a date / datetime / epoch value to integer UTC nanoseconds since 1970.
 
     Accepts ``YYYY-MM-DD`` and ISO 8601 ``YYYY-MM-DD[T ]HH:MM[:SS[.f]]`` text
-    (``Z`` or an offset allowed; a naive time is taken as UTC), ``datetime``
-    objects, and integer epoch seconds or milliseconds that fall between 2009
-    and 2100. Anything else raises :class:`LoaderError`; nothing is guessed
-    from the number of digits.
+    (up to nine fractional digits, ``Z`` or an offset allowed; a naive time is
+    taken as UTC), ``datetime`` objects, and integer epoch seconds or
+    milliseconds that fall between 2009 and 2100. Anything else raises
+    :class:`LoaderError`; nothing is guessed from the number of digits.
     """
     if isinstance(value, _dt.datetime):
-        d = value
-    elif isinstance(value, _dt.date):
-        d = _dt.datetime(value.year, value.month, value.day)
-    elif isinstance(value, (int, np.integer)) and not isinstance(value, bool):
-        return float(_from_epoch(int(value), where))
-    elif isinstance(value, str):
-        d = _parse_text(value.strip(), where)
-        if not isinstance(d, _dt.datetime):
-            return float(d)
-    else:
-        raise LoaderError("%s: unsupported time value %r" % (where, value))
-    return d.replace(tzinfo=d.tzinfo or _dt.timezone.utc).timestamp()
+        return _datetime_to_ns(value)
+    if isinstance(value, _dt.date):
+        return (value.toordinal() - _EPOCH_ORDINAL) * _NS_PER_DAY
+    if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        return _from_epoch(int(value), where)
+    if isinstance(value, str):
+        return _parse_text(value.strip(), where)
+    raise LoaderError("%s: unsupported time value %r" % (where, value))
+
+
+def _datetime_to_ns(d):
+    days = d.toordinal() - _EPOCH_ORDINAL
+    seconds = d.hour * 3600 + d.minute * 60 + d.second
+    timestamp = days * _NS_PER_DAY + seconds * _NS_PER_SECOND + d.microsecond * 1000
+    offset = d.utcoffset()
+    if offset is not None:
+        timestamp -= (offset // _MICROSECOND) * 1000
+    return timestamp
 
 
 def _from_epoch(n, where):
     if EPOCH_MIN <= n < EPOCH_MAX:
-        secs = n
-    elif EPOCH_MIN * 1000 <= n < EPOCH_MAX * 1000:
-        secs = n // 1000
-    else:
-        raise LoaderError("%s: number %d is not an epoch time between 2009 and 2100 (seconds or milliseconds)"
-                          % (where, n))
-    return secs
+        return n * _NS_PER_SECOND
+    if EPOCH_MIN * 1000 <= n < EPOCH_MAX * 1000:
+        return n * 1_000_000
+    raise LoaderError("%s: number %d is not an epoch time between 2009 and 2100 (seconds or milliseconds)"
+                      % (where, n))
 
 
 def _parse_text(text, where):
@@ -114,12 +122,13 @@ def _parse_text(text, where):
     try:
         m = _DATE_RE.match(text)
         if m:
-            return _dt.datetime(*[int(g) for g in m.groups()])
+            return _datetime_to_ns(_dt.datetime(*map(int, m.groups())))
         m = _DATETIME_RE.match(text)
         if not m:
             raise bad
         y, mo, da, h, mi, sec, frac, tz = m.groups()
-        return _dt.datetime(int(y), int(mo), int(da), int(h), int(mi), int(sec or 0), tzinfo=_tz(tz))
+        d = _dt.datetime(int(y), int(mo), int(da), int(h), int(mi), int(sec or 0), tzinfo=_tz(tz))
+        return _datetime_to_ns(d) + int((frac or "").ljust(9, "0"))
     except ValueError:
         raise bad
 
@@ -141,22 +150,30 @@ def day_index(times, where="times"):
 
 
 def time_index(times, where="times"):
-    """Convert time values to ``(datetime64[D] days, UTC seconds)`` arrays."""
-    secs = np.array([to_utc_time(t, "%s[%d]" % (where, i)) for i, t in enumerate(times)], dtype=float)
-    return np.array([_day_of(t) for t in secs], dtype="datetime64[D]"), secs
+    """Convert time values to ``(datetime64[D] days, integer UTC nanoseconds)`` arrays."""
+    # Python integers keep nanosecond precision across the full ISO year range.
+    timestamps = np.array([to_utc_time(t, "%s[%d]" % (where, i)) for i, t in enumerate(times)], dtype=object)
+    return np.array([_day_of(t) for t in timestamps], dtype="datetime64[D]"), timestamps
 
 
-def collapse_days(days, values, kind, name, secs=None):
+def collapse_days(days, values, kind, name, timestamps=None):
     """Merge several observations on one day. Returns ``(unique_days, values)``.
 
-    Rows must be sorted by time (non-decreasing days; with ``secs`` also within
-    a day, otherwise the last row of a day is not the latest). ``kind`` is
+    Rows must be sorted by time (non-decreasing days; with ``timestamps`` also
+    within a day, otherwise the last row of a day is not the latest). ``kind`` is
     ``"returns"`` (compounded within the day) or ``"equity"`` (last value).
+    When ``timestamps`` is supplied, returns must have distinct timestamps.
     """
     if days.size > 1 and (np.diff(days).astype("int64") < 0).any():
         raise LoaderError("%s: rows are not sorted by time" % name)
-    if secs is not None and secs.size > 1 and ((np.diff(secs) < 0) & (np.diff(days) == 0)).any():
-        raise LoaderError("%s: rows within one day are not in time order; sort the file by time" % name)
+    if timestamps is not None and timestamps.size > 1:
+        earlier, later = timestamps[:-1], timestamps[1:]
+        if ((later < earlier) & (days[1:] == days[:-1])).any():
+            raise LoaderError("%s: rows within one day are not in time order; sort the file by time" % name)
+        if kind == "returns" and (later == earlier).any():
+            raise LoaderError("%s: duplicate return timestamp; "
+                              "\u5220\u6389\u91cd\u590d\u884c\uff0c\u6216\u5728\u540c\u4e00\u65f6\u523b"
+                              "\u5408\u5e76\u540e\u518d\u5bfc\u5165" % name)
     uniq, first = np.unique(days, return_index=True)
     ends = list(first[1:]) + [days.size]
     out = []

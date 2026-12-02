@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Returns CSV files now reject rows with the same UTC timestamp, even when their return values differ. Delete duplicate rows or combine returns at that timestamp before importing. Returns at different times on the same day still compound; equity CSV handling is unchanged.
+- Preserve epoch milliseconds and up to nine ISO fractional digits when comparing CSV timestamps. Assign returns and equity rows to their exact UTC day, including rows just before midnight.
+
 ## 0.3.0
 
 - `python -m oss_backtest_kit.checkup --demo --html report.html`: generate a report from built-in synthetic data without a checkout or matplotlib. Markdown and HTML prominently label it as a synthetic demo. Source files, `--trials` and source-only options cannot be combined with `--demo`; conflicts are listed together.

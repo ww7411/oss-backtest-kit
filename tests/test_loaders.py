@@ -212,6 +212,106 @@ def test_b1_5_csv_returns():
     assert list(s.values) == [0.01, -0.02, 0.015, 0.0] and s.dates[0] == D("2024-01-01")
 
 
+@pytest.mark.parametrize("second_time,second_return", [
+    ("2024-01-01T00:00:00Z", "0.01"),  # an identical row must not become 2.01%
+    ("2024-01-01T00:00:00Z", "0.02"),  # values need not match
+    ("2024-01-01T01:00:00+01:00", "0.01"),  # the same UTC instant
+    ("2024-01-01", "0.01"),
+    ("1704067200", "0.01"),
+    ("1704067200000", "0.01"),
+])
+def test_csv_returns_duplicate_timestamp_rejected(tmp_path, second_time, second_return):
+    p = _write(tmp_path, "duplicate.csv",
+               "time,return\n2024-01-01T00:00:00Z,0.01\n%s,%s\n" % (second_time, second_return))
+    with pytest.raises(LoaderError, match="\u5220\u6389\u91cd\u590d\u884c\uff0c\u6216\u5728\u540c\u4e00\u65f6\u523b"
+                       "\u5408\u5e76\u540e\u518d\u5bfc\u5165"):
+        loaders.load_csv(p)
+
+
+def test_csv_returns_distinct_intraday_timestamps_compound(tmp_path):
+    p = _write(tmp_path, "intraday.csv",
+               "time,return\n2024-01-01T00:00:00Z,0.01\n2024-01-01T01:00:00Z,0.01\n2024-01-02,0.02\n")
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2024-01-01"), D("2024-01-02")]
+    assert s.values == pytest.approx([0.0201, 0.02])
+
+
+@pytest.mark.parametrize("first_time,second_time", [
+    ("2024-01-01T00:00:00.100Z", "2024-01-01T00:00:00.200Z"),
+    ("1704067200100", "1704067200200"),
+    ("2023-12-31T19:00:00.100-05:00", "1704067200200"),
+    ("2024-01-01T00:00:00.100001Z", "2024-01-01T00:00:00.100002Z"),
+    ("2024-01-01T00:00:00.100000001Z", "2024-01-01T00:00:00.100000002Z"),
+])
+def test_csv_returns_distinct_subsecond_timestamps_compound(tmp_path, first_time, second_time):
+    p = _write(tmp_path, "subsecond.csv",
+               "time,return\n%s,0.01\n%s,0.02\n" % (first_time, second_time))
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2024-01-01")]
+    assert s.values == pytest.approx([0.0302])
+
+
+@pytest.mark.parametrize("first_time,second_time", [
+    ("2023-12-31T19:00:00.100-05:00", "1704067200100"),
+    ("2023-12-31T19:00:00.1-05:00", "2024-01-01T00:00:00.100000000Z"),
+    ("2023-12-31T19:00:00.100000001-05:00", "2024-01-01T00:00:00.100000001Z"),
+])
+def test_csv_returns_same_subsecond_utc_timestamp_rejected(tmp_path, first_time, second_time):
+    p = _write(tmp_path, "duplicate_subsecond.csv",
+               "time,return\n%s,0.01\n%s,0.02\n" % (first_time, second_time))
+    with pytest.raises(LoaderError, match="duplicate return timestamp"):
+        loaders.load_csv(p)
+
+
+@pytest.mark.parametrize("column", ["return", "equity"])
+def test_csv_subsecond_rows_out_of_order(tmp_path, column):
+    p = _write(tmp_path, "out_of_order.csv", "time,%s\n"
+               "2024-01-01T00:00:00.100000002Z,1\n2024-01-01T00:00:00.100000001Z,2\n" % column)
+    with pytest.raises(LoaderError, match="rows within one day are not in time order; sort the file by time"):
+        loaders.load_csv(p)
+
+
+@pytest.mark.parametrize("second_time", ["2600-01-02T00:00:00Z", "2600-01-02T12:00:00Z"])
+def test_csv_returns_keep_days_across_far_future_midnight(tmp_path, second_time):
+    p = _write(tmp_path, "midnight_returns.csv",
+               "time,return\n2600-01-01T23:59:59.999999Z,0.01\n%s,0.02\n" % second_time)
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2600-01-01"), D("2600-01-02")]
+    assert s.values == pytest.approx([0.01, 0.02])
+
+
+def test_csv_equity_keeps_days_across_far_future_midnight(tmp_path):
+    p = _write(tmp_path, "midnight_equity.csv", "time,equity\n"
+               "2600-01-01T23:59:59.999999Z,10\n2600-01-02T00:00:00Z,12\n2600-01-03T00:00:00Z,15\n")
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2600-01-02"), D("2600-01-03")]
+    assert s.values == pytest.approx([0.20, 0.25])
+    assert list(s.spans) == [1, 1]
+
+
+def test_csv_returns_keep_days_across_epoch_with_utc_offset(tmp_path):
+    p = _write(tmp_path, "epoch_midnight.csv", "time,return\n"
+               "1970-01-01T00:29:59.999999999+00:30,0.01\n1969-12-31T23:30:00-0030,0.02\n")
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("1969-12-31"), D("1970-01-01")]
+    assert s.values == pytest.approx([0.01, 0.02])
+
+
+def test_csv_returns_without_duplicate_timestamps_unchanged(tmp_path):
+    p = _write(tmp_path, "daily.csv", "date,return\n2024-01-01,0.01\n2024-01-02,-0.02\n2024-01-03,0\n")
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2024-01-01"), D("2024-01-02"), D("2024-01-03")]
+    assert list(s.values) == [0.01, -0.02, 0.0]
+
+
+def test_csv_equity_duplicate_timestamp_still_keeps_last_value(tmp_path):
+    p = _write(tmp_path, "duplicate_equity.csv",
+               "time,equity\n2024-01-01T00:00:00Z,100\n2024-01-01T00:00:00Z,101\n2024-01-02,102\n")
+    s = loaders.load_csv(p)
+    assert list(s.dates) == [D("2024-01-02")]
+    assert s.values == pytest.approx([102 / 101 - 1])
+
+
 def test_b1_6_csv_equity():
     s = loaders.load_csv(os.path.join(DATA, "equity.csv"))
     assert s.dates[0] == D("2024-01-02") and len(s) == 3

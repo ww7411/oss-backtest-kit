@@ -93,7 +93,7 @@ This project is for **research and education only**. It is **not investment advi
 
 ## Status
 
-Version 0.3.0 is released on PyPI. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
+Version 0.4.0 is a release candidate. Version 0.3.0 is available on PyPI. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
 
 ## Requirements and install
 

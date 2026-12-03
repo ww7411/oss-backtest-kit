@@ -551,7 +551,7 @@ def test_b1_11_loader_sources_are_plain_ascii_without_internal_names():
 
 def test_b1_11_packaged_text_files_hold_no_denied_word():
     top = os.path.join(HERE, "..")
-    files = [os.path.join(top, f) for f in ("README.md", "CHANGELOG.md", "MANIFEST.in", "pyproject.toml")]
+    files = [os.path.join(top, f) for f in ("README.md", "README.zh-CN.md", "CHANGELOG.md", "MANIFEST.in", "pyproject.toml")]
     for base in ("src", "tests", "examples"):
         for dirpath, dirs, names in os.walk(os.path.join(top, base)):
             dirs[:] = [d for d in dirs if d not in ("audit_ce", "data", "__pycache__")]

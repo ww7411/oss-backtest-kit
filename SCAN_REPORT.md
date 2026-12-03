@@ -2,7 +2,7 @@
 
 The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the 0.4.0 release candidate on 2026-12-03 and passed.
 
-All 58 public text files plus this checksum list are ASCII. The whole-tree non-ASCII scan found three PNG and four Feather assets. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
+Of the 59 public text files in the updated checksum list, 57 are ASCII. The two UTF-8 exceptions are the Chinese translation and the first line of the English README. The checksum list itself is ASCII. The listed binary assets are three PNG and four Feather files. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
 
 ## 1. Forbidden terms, absolute paths, network and sensitive-looking words
 
@@ -16,7 +16,7 @@ Result: remaining matches are ordinary code and documentation terms, including `
 
 Check: Python regex for CJK ideographs and CJK / full-width punctuation over all public text file contents.
 
-Result: none found in any of the 58 text files listed in `SHA256SUMS` (nor in `SHA256SUMS` itself); additionally `src/` is checked to be pure ASCII, and a test (`test_b5_2_package_ascii_and_clean`) repeats both checks on every run for `src/` and the text files listed in `SHA256SUMS` (the checksum list itself is checked by the scan above, not by the test). A search for any non-ASCII character in all 58 text files also found none (the test input that used a superscript character now writes it as an escape).
+Result: CJK text appears only in `README.zh-CN.md` and the language link on the first line of `README.md`. The English README body, all other listed text files and the checksum list are ASCII. The release hygiene test (`test_b5_2_package_ascii_and_clean`) checks both language links, the English README body, ASCII Python source, CJK characters in the remaining public text and local home-directory paths in both READMEs and the other public text files.
 
 ## 3. Data files
 

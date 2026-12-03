@@ -152,7 +152,7 @@ def test_freqtrade_checkup_documented_command(tmp_path):
         assert "Equity basis: realised: built from closed trades only" in rendered
         assert "Open positions are not marked to market" in rendered
         assert "No deflation applied" in rendered
-    readme = (ROOT / "README.md").read_text(encoding="ascii")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md" in readme
 
 

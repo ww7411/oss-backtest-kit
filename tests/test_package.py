@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import oss_backtest_kit  # noqa: E402
 
-PUBLIC_TOP = ["README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "MANIFEST.in", "SCAN_REPORT.md"]
+PUBLIC_TOP = ["README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "MANIFEST.in", "SCAN_REPORT.md"]
 TEXT_SUFFIX = {".py", ".md", ".ipynb", ".yml", ".csv", ".json", ".toml", ".in", ""}
 
 
@@ -65,7 +65,7 @@ def test_b4_2_readme_sections():
 
 
 def test_b4_2_readme_csv_to_html(tmp_path):
-    readme = (ROOT / "README.md").read_text(encoding="ascii")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     command = re.search(r"^python -m oss_backtest_kit\.checkup my_result\.zip .+$", readme, re.M)
     assert command, "README must contain the own-result HTML command"
     argv = shlex.split(command.group())
@@ -93,7 +93,7 @@ def test_b4_4_checkup_sample_reproduces_readme():
         assert report.metric(key).shown == shown
     sample = (ROOT / "examples" / "checkup_sample.md").read_text(encoding="ascii")
     assert sample == scope["SAMPLE_NOTE"] + report.to_markdown()
-    readme = (ROOT / "README.md").read_text(encoding="ascii")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     code = re.findall(r"```python\n(.*?)\n```", readme, re.S)[0]
     assert len(code.splitlines()) == 3
     buf = io.StringIO()
@@ -119,12 +119,22 @@ def test_b4_3_changelog_and_version():
 
 
 def test_b5_2_package_ascii_and_clean():
-    # the package source is plain ASCII; no public text file holds CJK ideographs or punctuation
+    # Only the language link and the translation introduce non-ASCII README text.
+    english = (ROOT / "README.md").read_text(encoding="utf-8")
+    link, body = english.split("\n", 1)
+    assert link == (
+        "\u7b80\u4f53\u4e2d\u6587\uff1a[README.zh-CN.md]"
+        "(https://github.com/ww7411/oss-backtest-kit/blob/main/README.zh-CN.md)"
+    )
+    assert body.isascii()
+    chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+    assert chinese.splitlines()[0] == "English: [README.md](README.md)"
+
     for p in sorted((ROOT / "src").rglob("*.py")):
         p.read_text(encoding="ascii")
     cjk = re.compile("[\u2e80-\u9fff\u3000-\u303f\uff00-\uffef]")
     for p in _public_text_files():
-        if "audit_ce" in p.parts:  # directory excluded from the package
+        if "audit_ce" in p.parts or p in (ROOT / "README.md", ROOT / "README.zh-CN.md"):
             continue
         assert not cjk.search(p.read_text(encoding="utf-8")), p
     # no local home-directory paths in any public text file

@@ -97,7 +97,7 @@ def test_notebook_first_calculation_displays_checkup(capsys, no_network):
     cells = _notebook()["cells"]
     assert [c["cell_type"] for c in cells[:2]] == ["code", "code"]
     install = "".join(cells[0]["source"])
-    assert '%pip install -q "oss-backtest-kit==0.3.0"' in install
+    assert '%pip install -q "oss-backtest-kit==0.4.0"' in install
     scope = {}
     exec(compile("".join(cells[1]["source"]), "<first calculation>", "exec"), scope)
     report = scope["report"]

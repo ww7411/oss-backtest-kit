@@ -45,7 +45,7 @@ def test_b4_2_readme_sections():
     assert preview and sample, "Opening must show a Markdown image and full report link"
     for match in (preview, sample):
         assert (ROOT / match.group(1)).is_file(), match.group(1)
-    install = text.index("python -m pip install oss-backtest-kit==0.3.0")
+    install = text.index("python -m pip install oss-backtest-kit==0.4.0")
     demo = text.index("python -m oss_backtest_kit.checkup --demo --html report.html")
     snippet = text.index("from numpy.random import default_rng")
     own = text.index("python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html")
@@ -110,8 +110,9 @@ def test_b4_3_changelog_and_version():
     log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert re.findall(r"^## (\S+)", log, flags=re.M)[:4] == [version, "0.3.0", "0.2.0", "0.1.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "Version %s is a release candidate." % version in readme
-    assert "Version 0.3.0 is available on PyPI." in readme
+    assert "## Status\n\nVersion %s is released on PyPI." % version in readme
+    assert "release candidate" not in readme and "0.3.0" not in readme
+    assert "examples/quickstart.ipynb): install %s," % version in readme
     assert "Available after installing" not in readme
     assert "python -m oss_backtest_kit.checkup --demo --html report.html" in readme
     assert 'description = "Overfitting checkups for existing freqtrade or CSV backtest results."' in (ROOT / "pyproject.toml").read_text(encoding="ascii")

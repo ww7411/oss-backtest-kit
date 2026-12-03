@@ -34,10 +34,14 @@ def main():
     st.caption("Check an existing backtest for overfitting; no trading or market data downloads.")
     st.caption(label(
         "上传管理器在内存中保留原件，不写入磁盘；体检结束或会话结束即释放。"
+        "本页部署在 Streamlit Community Cloud，上传的文件会经过它的服务器；请勿上传含敏感信息的文件。"
         "分析时会使用临时文件，调用结束即清理。"
         "只支持常见 zip 压缩（deflate，也支持未压缩存储）。",
         "The upload manager keeps originals in memory, without writing to disk; they are released "
-        "when the checkup or session ends. Analysis uses temporary files, removed after the call. "
+        "when the checkup or session ends. "
+        "This page runs on Streamlit Community Cloud, so uploaded files pass through its servers; "
+        "do not upload sensitive files. "
+        "Analysis uses temporary files, removed after the call. "
         "ZIP supports deflate and stored members only."))
     st.session_state.setdefault("upload_generation", 0)
     uploaded = st.file_uploader(

@@ -30,6 +30,17 @@ def page(at):
     return "\n".join(element.value for element in at.markdown)
 
 
+@pytest.mark.parametrize("language,notice", [
+    ("中文", "本页部署在 Streamlit Community Cloud，上传的文件会经过它的服务器；请勿上传含敏感信息的文件。"),
+    ("English", "This page runs on Streamlit Community Cloud, so uploaded files pass through its servers; "
+                "do not upload sensitive files."),
+], ids=["zh", "en"])
+def test_upload_privacy_notice(language, notice):
+    at = app()
+    at.selectbox[0].set_value(language).run()
+    assert any(notice in caption.value for caption in at.caption)
+
+
 def test_demo_needs_no_upload_and_has_expected_verdict():
     at = app()
     assert at.text_input[0].value == ""

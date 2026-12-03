@@ -1,3 +1,4 @@
+简体中文：[README.zh-CN.md](https://github.com/ww7411/oss-backtest-kit/blob/main/README.zh-CN.md)
 # oss-backtest-kit
 
 **Run an overfitting checkup on an existing backtest: read freqtrade results or CSV directly.**

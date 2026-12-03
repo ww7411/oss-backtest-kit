@@ -24,10 +24,29 @@ def _public_text_files():
     files = [ROOT / n for n in PUBLIC_TOP if (ROOT / n).exists()]
     for sub in ("src", "tests", "examples", ".github", "docs"):
         for p in sorted((ROOT / sub).rglob("*")):
+            if any(part.endswith(".egg-info") for part in p.relative_to(ROOT).parts):
+                continue
             if p.is_file() and p.suffix in TEXT_SUFFIX and "__pycache__" not in p.parts:
                 files.append(p)
     assert len(files) > 20
     return files
+
+
+def test_public_text_files_exclude_egg_info(tmp_path, monkeypatch):
+    src = tmp_path / "src"
+    metadata = src / "example.egg-info" / "PKG-INFO"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_bytes((ROOT / "README.md").read_bytes())
+    readme = tmp_path / "README.zh-CN.md"
+    readme.write_bytes((ROOT / readme.name).read_bytes())
+    # Keep the fixture above the public file count threshold.
+    for i in range(20):
+        (src / f"module_{i}.py").touch()
+
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    files = _public_text_files()
+    assert metadata not in files
+    assert readme in files
 
 
 def test_b4_2_readme_sections():

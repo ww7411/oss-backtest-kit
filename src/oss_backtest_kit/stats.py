@@ -5,7 +5,10 @@ Implements, following Bailey and Lopez de Prado:
 * Sharpe ratio (per period and annualised)
 * Probabilistic Sharpe Ratio (PSR)
 * Deflated Sharpe Ratio (DSR), which corrects for trying many configurations
-* Probability of Backtest Overfitting via CSCV (PBO)
+* Minimum Track Record Length (MinTRL)
+* Probability of Backtest Overfitting via CSCV (PBO), with its out-of-sample
+  degradation and probability of loss
+* White's Reality Check and Hansen's SPA test for the best of several results
 * effective number of independent trials
 * circular block bootstrap of a return series (drawdown / growth, and Sharpe)
 * Wilson score interval for a proportion
@@ -28,7 +31,7 @@ __all__ = [
     "StatsError", "sharpe", "sharpe_annualised", "max_drawdown", "psr",
     "expected_max_sharpe", "null_sharpe_variance", "dsr", "n_effective",
     "pbo_cscv", "pbo_cscv_detail", "block_bootstrap", "block_bootstrap_sharpe", "wilson",
-    "autocorr_time", "TAU_IGNORE",
+    "autocorr_time", "TAU_IGNORE", "min_trl", "cscv_detail", "spa_test",
 ]
 
 
@@ -110,12 +113,58 @@ def psr(returns, benchmark_sharpe=0.0, n_obs=None):
     t = r.size
     if t < 3 or _is_flat(r):
         return float("nan")
+    sr, skew, kurt = _moments(r)
+    denom = math.sqrt(_sr_variance_factor(sr, skew, kurt))
+    return float(norm.cdf((sr - benchmark_sharpe) * math.sqrt((t if n_obs is None else n_obs) - 1) / denom))
+
+
+def _moments(r):
+    """``(per-period Sharpe, skewness, raw kurtosis)`` of a non-flat series of 3 or more returns."""
     sr = sharpe(r)
     z = (r - r.mean()) / r.std(ddof=0)
     skew = float((z ** 3).mean())
     kurt = float((z ** 4).mean())  # raw (non-excess) kurtosis
-    denom = math.sqrt(max(1e-12, 1.0 - skew * sr + (kurt - 1.0) / 4.0 * sr * sr))
-    return float(norm.cdf((sr - benchmark_sharpe) * math.sqrt((t if n_obs is None else n_obs) - 1) / denom))
+    return sr, skew, kurt
+
+
+def _sr_variance_factor(sr, skew, kurt):
+    """``1 - skew * SR + (kurt - 1) / 4 * SR^2`` (floored at 1e-12): the Sharpe estimate's variance times T - 1."""
+    return max(1e-12, 1.0 - skew * sr + (kurt - 1.0) / 4.0 * sr * sr)
+
+
+def _min_trl_from_moments(sr, skew, kurt, benchmark_sharpe, prob):
+    if sr <= benchmark_sharpe:
+        return math.inf
+    z = norm.ppf(prob)
+    return 1.0 + _sr_variance_factor(sr, skew, kurt) * (z / (sr - benchmark_sharpe)) ** 2
+
+
+def min_trl(returns, benchmark_sharpe=0.0, prob=0.95):
+    """Minimum Track Record Length, in observations (Bailey and Lopez de Prado, 2012).
+
+    The number of observations with the same per-period Sharpe ratio, skewness
+    and kurtosis that would be needed for :func:`psr` against
+    ``benchmark_sharpe`` to reach ``prob``:
+    ``1 + (1 - skew * SR + (kurt - 1) / 4 * SR^2) * (z_prob / (SR - SR*))^2``,
+    with raw (non-excess) kurtosis as in :func:`psr`. So
+    ``psr(returns, benchmark_sharpe, n_obs=min_trl(...))`` equals ``prob``.
+
+    Returns ``inf`` when the Sharpe ratio is not above the benchmark (no length
+    of record is enough) and NaN for fewer than 3 observations or zero
+    variance. Non-finite returns, a non-finite benchmark or ``prob`` outside
+    (0, 1) raise :class:`StatsError`.
+    """
+    r = _finite_array(returns, "returns")
+    if not (isinstance(prob, (int, float, np.number)) and 0.0 < prob < 1.0):
+        raise StatsError("prob must be a number strictly between 0 and 1, got %r" % (prob,))
+    if not (isinstance(benchmark_sharpe, (int, float, np.number)) and math.isfinite(benchmark_sharpe)):
+        raise StatsError("benchmark_sharpe must be a finite number, got %r" % (benchmark_sharpe,))
+    if r.ndim != 1:
+        raise StatsError("returns must be a 1-D series")
+    if r.size < 3 or _is_flat(r):
+        return float("nan")
+    sr, skew, kurt = _moments(r)
+    return float(_min_trl_from_moments(sr, skew, kurt, float(benchmark_sharpe), float(prob)))
 
 
 def expected_max_sharpe(n_trials, variance):
@@ -216,16 +265,44 @@ def pbo_cscv(matrix, n_blocks=8):
 
 def pbo_cscv_detail(matrix, n_blocks=8):
     """Like :func:`pbo_cscv` but returns ``(pbo, indistinguishable_splits)``."""
+    d = cscv_detail(matrix, n_blocks)
+    return d["pbo"], d["skipped"]
+
+
+def cscv_detail(matrix, n_blocks=8):
+    """CSCV in full: PBO plus how much the in-sample winner degrades out of sample.
+
+    Same splits, tie rule and ``pbo`` as :func:`pbo_cscv` (bit for bit). For
+    every split that is not left out, the in-sample best trial's per-period
+    Sharpe ratio in sample (``is_sharpe``) and out of sample (``oos_sharpe``) and
+    the logit ``ln(omega / (1 - omega))`` of its out-of-sample relative rank are
+    kept (Bailey, Borwein, Lopez de Prado and Zhu, 2017, section 3):
+
+    * ``degradation_slope`` / ``degradation_r2``: least-squares slope and R^2 of
+      ``oos_sharpe`` on ``is_sharpe`` (NaN with fewer than 3 splits or no spread
+      in ``is_sharpe``). A slope at or below 0 means a better in-sample Sharpe
+      did not carry over.
+    * ``prob_oos_loss``: share of splits where the winner's out-of-sample
+      Sharpe is below 0.
+    * ``oos_is_ratio``: mean ``oos_sharpe`` divided by mean ``is_sharpe`` (NaN
+      unless the in-sample mean is above 0), the share of the in-sample Sharpe
+      kept out of sample on average.
+
+    With fewer than two trials every value is ``None`` / empty and ``skipped`` is 0.
+    """
     m = _finite_array(matrix, "matrix")
     if m.ndim != 2:
         raise StatsError("matrix must be 2-D (periods x trials)")
     t, n = m.shape
+    empty = {"pbo": None, "skipped": 0, "n_splits": 0, "logits": [], "is_sharpe": [], "oos_sharpe": [],
+             "degradation_slope": None, "degradation_r2": None, "prob_oos_loss": None, "oos_is_ratio": None}
     if n < 2:
-        return None, 0
+        return empty
     if n_blocks % 2 or n_blocks < 4 or t < 2 * n_blocks:
         raise StatsError("need even n_blocks >= 4 and periods >= 2 * n_blocks")
     blocks = np.array_split(np.arange(t), n_blocks)
     low = total = skipped = 0
+    logits, is_sr, oos_sr = [], [], []
     for chosen in itertools.combinations(range(n_blocks), n_blocks // 2):
         ins = np.concatenate([blocks[i] for i in chosen])
         oos = np.concatenate([blocks[i] for i in range(n_blocks) if i not in chosen])
@@ -246,7 +323,112 @@ def pbo_cscv_detail(matrix, n_blocks=8):
         omega = (less + (equal + 1) / 2.0) / (n + 1)
         total += 1
         low += omega <= 0.5
-    return (low / total if total else None), skipped
+        logits.append(math.log(omega / (1.0 - omega)))
+        is_sr.append(float(sr_in[best]))
+        oos_sr.append(float(sr_out[best]))
+    if not total:
+        return dict(empty, skipped=skipped)
+    x, y = np.array(is_sr), np.array(oos_sr)
+    slope = r2 = float("nan")
+    if total >= 3 and not _is_flat(x):
+        xc, yc = x - x.mean(), y - y.mean()
+        slope = float((xc * yc).sum() / (xc * xc).sum())
+        ss = float((yc * yc).sum())
+        r2 = float(1.0 - ((yc - slope * xc) ** 2).sum() / ss) if ss > 0 else float("nan")
+    return {"pbo": low / total, "skipped": skipped, "n_splits": total, "logits": logits,
+            "is_sharpe": is_sr, "oos_sharpe": oos_sr, "degradation_slope": slope, "degradation_r2": r2,
+            "prob_oos_loss": float((y < 0).mean()),
+            "oos_is_ratio": float(y.mean() / x.mean()) if x.mean() > 0 else float("nan")}
+
+
+def _circular_block_indices(rng, t, block):
+    """Row indices of one circular block bootstrap resample of length ``t``."""
+    starts = rng.integers(0, t, math.ceil(t / block))
+    return ((starts[:, None] + np.arange(block)[None, :]) % t).ravel()[:t]
+
+
+def spa_test(matrix, n_resamples=2000, block=None, seed=0, method="spa"):
+    """Is the best of several results better than not trading, after allowing for the search?
+
+    ``matrix`` has shape (periods, results) of per-period returns; the benchmark
+    is a return of 0 every period, so the loss differential of result k is its
+    return. Null hypothesis: no result has a positive expected return.
+
+    * ``method="spa"`` (default): Hansen (2005) test of superior predictive
+      ability. Statistic ``max(0, max_k sqrt(T) * mean_k / omega_k)``, where
+      ``omega_k`` is the bootstrap standard deviation of ``sqrt(T) * mean_k``.
+      ``p_value`` is the consistent p-value (results whose t-statistic is below
+      ``-sqrt(2 log log T)`` are re-centred at their own mean, the others at 0);
+      ``p_lower`` re-centres every result at ``min(mean_k, 0)`` and ``p_upper``
+      at 0, so ``p_lower <= p_value <= p_upper``.
+    * ``method="rc"``: White (2000) Reality Check, statistic
+      ``max_k sqrt(T) * mean_k`` (not studentised), every result re-centred at 0
+      (the least favourable null). ``p_lower`` and ``p_upper`` equal ``p_value``.
+
+    Resampling is the circular block bootstrap used elsewhere in this module
+    (blocks of ``block`` rows, the same rows for every result, so their
+    correlation is kept), not the stationary bootstrap of the papers.
+    ``block=None`` uses ``max(5, ceil(tau))`` with tau the largest
+    :func:`autocorr_time` over the results. A p-value is the share of resamples
+    whose statistic is at least the observed one (``>=``, so an observed 0
+    gives 1). Results with zero variance count as a t-statistic of 0.
+
+    Returns a dict with ``p_value``, ``p_lower``, ``p_upper``, ``statistic``,
+    ``best`` (column index of the largest statistic term), ``method``,
+    ``n_resamples``, ``block``, ``seed``, ``periods`` and ``n_results``. Fixed
+    ``seed`` gives identical output. Raises :class:`StatsError` for non-finite or
+    non-2-D input, fewer than ``max(3, 2 * block)`` periods or bad settings.
+    """
+    m = _finite_array(matrix, "matrix")
+    if m.ndim == 1:
+        m = m.reshape(-1, 1)
+    if m.ndim != 2:
+        raise StatsError("matrix must be 2-D (periods x results)")
+    if method not in ("spa", "rc"):
+        raise StatsError("method must be 'spa' or 'rc', got %r" % (method,))
+    if isinstance(n_resamples, bool) or not isinstance(n_resamples, (int, np.integer)) or n_resamples < 1:
+        raise StatsError("n_resamples must be a whole number of at least 1, got %r" % (n_resamples,))
+    t, k = m.shape
+    if block is None:
+        taus = [autocorr_time(m[:, j]) for j in range(k)] if t >= 3 else [1.0]
+        block = max(5, math.ceil(max(taus)))
+    if isinstance(block, bool) or not isinstance(block, (int, np.integer)) or block < 1:
+        raise StatsError("block must be a whole number of at least 1, got %r" % (block,))
+    block = int(block)
+    if t < max(3, 2 * block):
+        raise StatsError("series too short: periods=%d block=%d (need at least %d)" % (t, block, max(3, 2 * block)))
+    rng = np.random.default_rng(seed)
+    mean = m.mean(0)
+    boot = np.empty((n_resamples, k))
+    for b in range(n_resamples):
+        boot[b] = m[_circular_block_indices(rng, t, block)].mean(0)
+    root = math.sqrt(t)
+    flat = np.atleast_1d(_is_flat(m))
+    if method == "rc":
+        stat = float((root * mean).max())
+        sims = (root * (boot - mean)).max(1)
+        p = float((sims >= stat).mean())
+        best = int(np.argmax(mean))
+        p_lower = p_upper = p
+    else:
+        omega = np.sqrt(t * ((boot - mean) ** 2).mean(0))
+        ok = ~flat & (omega > 0)
+        scale = np.where(ok, omega, 1.0)
+        tstat = np.where(ok, root * mean / scale, 0.0)
+        stat = float(max(0.0, tstat.max()))
+        best = int(np.argmax(tstat))
+        threshold = -math.sqrt(2.0 * math.log(math.log(t)))
+
+        def p_for(centre):
+            z = np.where(ok, root * (boot - centre) / scale, 0.0)
+            return float((np.maximum(0.0, z.max(1)) >= stat).mean())
+
+        p = p_for(np.where(tstat >= threshold, mean, 0.0))
+        p_lower = p_for(np.maximum(mean, 0.0))
+        p_upper = p_for(mean)
+    return {"p_value": p, "p_lower": p_lower, "p_upper": p_upper, "statistic": stat, "best": best,
+            "method": method, "n_resamples": int(n_resamples), "block": block, "seed": seed,
+            "periods": int(t), "n_results": int(k)}
 
 
 def wilson(successes, n, z=1.959963984540054):

@@ -5,6 +5,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
@@ -318,6 +319,231 @@ def test_b2_20_pbo_tie_breaking_and_order_invariance():
     assert (skip_sl == 0 and skip_ls == 0
             and math.isclose(pbo_sl, 1.0, abs_tol=1e-12)
             and math.isclose(pbo_ls, 1.0, abs_tol=1e-12))
+
+
+# ---- B2.34 minimum track record length
+def test_b2_34_min_trl_formula_and_round_trip():
+    # hand calculation: SR 0.1 per period, normal shape (skew 0, raw kurtosis 3), 95%:
+    # 1 + (1 + 0.5 * 0.01) * (1.6448536 / 0.1) ** 2 = 272.9071...
+    z = 1.6448536269514722
+    want = 1.0 + 1.005 * (z / 0.1) ** 2
+    assert math.isclose(stats._min_trl_from_moments(0.1, 0.0, 3.0, 0.0, 0.95), want, rel_tol=1e-12)
+    assert math.isclose(want, 272.90707, rel_tol=1e-6)
+    # a benchmark halves the gap and quadruples the variance term's share: (z / 0.05) ** 2
+    assert math.isclose(stats._min_trl_from_moments(0.1, 0.0, 3.0, 0.05, 0.95), 1.0 + 1.005 * (z / 0.05) ** 2)
+    # negative skew and fat tails need a longer record
+    assert stats._min_trl_from_moments(0.1, -1.0, 9.0, 0.0, 0.95) > want
+    # independent re-computation from a series' own moments
+    from scipy.stats import kurtosis, skew
+    r = np.random.default_rng(4).standard_t(5, 800) * 0.01 + 0.0012
+    sr = r.mean() / r.std(ddof=1)
+    g3, g4 = skew(r), kurtosis(r, fisher=False)
+    ref = 1.0 + (1.0 - g3 * sr + (g4 - 1.0) / 4.0 * sr ** 2) * (z / sr) ** 2
+    assert math.isclose(stats.min_trl(r), ref, rel_tol=1e-9)
+    # round trip: PSR at exactly MinTRL observations equals prob
+    for bench, prob in ((0.0, 0.95), (0.02, 0.95), (0.0, 0.99), (0.01, 0.80)):
+        n = stats.min_trl(r, bench, prob)
+        assert 3 <= n < math.inf
+        assert math.isclose(stats.psr(r, bench, n_obs=n), prob, rel_tol=1e-9)
+    # more observations than MinTRL <=> PSR above prob
+    n = stats.min_trl(r)
+    assert stats.psr(r, n_obs=n + 1) > 0.95 > stats.psr(r, n_obs=n - 1)
+
+
+def test_b2_34_min_trl_edges():
+    r = np.random.default_rng(5).normal(0.0, 0.01, 300)
+    r = r - r.mean() - 0.0001  # Sharpe below 0
+    assert stats.min_trl(r) == math.inf
+    assert stats.min_trl(r - r.mean()) == math.inf  # Sharpe exactly 0, not above the benchmark
+    up = np.random.default_rng(6).normal(0.002, 0.01, 300)
+    assert stats.min_trl(up, benchmark_sharpe=10.0) == math.inf
+    assert math.isnan(stats.min_trl([0.0] * 50))       # all zero returns
+    assert math.isnan(stats.min_trl([0.003] * 50))     # constant returns
+    assert math.isnan(stats.min_trl([0.01, 0.02]))     # too short
+    for bad in ([], [0.01, float("nan"), 0.02], [0.01, float("inf"), 0.0]):
+        with pytest.raises(stats.StatsError):
+            stats.min_trl(bad)
+    for prob in (0.0, 1.0, -0.1, 1.5, float("nan"), "0.95"):
+        with pytest.raises(stats.StatsError):
+            stats.min_trl(up, prob=prob)
+    for bench in (float("nan"), float("inf"), None):
+        with pytest.raises(stats.StatsError):
+            stats.min_trl(up, benchmark_sharpe=bench)
+    with pytest.raises(stats.StatsError):
+        stats.min_trl(np.zeros((10, 2)) + np.arange(10)[:, None])
+
+
+def test_b2_34_psr_unchanged_bit_for_bit():
+    # psr now shares its moment code with min_trl; values equal the 0.4.0 formula exactly
+    from scipy.stats import norm
+    for seed in range(5):
+        r = np.random.default_rng(seed).standard_t(4, 400) * 0.01 + 0.0005 * seed
+        sr = float(r.mean() / r.std(ddof=1))
+        zz = (r - r.mean()) / r.std(ddof=0)
+        sk, ku = float((zz ** 3).mean()), float((zz ** 4).mean())
+        denom = math.sqrt(max(1e-12, 1.0 - sk * sr + (ku - 1.0) / 4.0 * sr * sr))
+        for bench, n_obs in ((0.0, None), (0.03, None), (0.0, 120.5)):
+            t = r.size if n_obs is None else n_obs
+            assert stats.psr(r, bench, n_obs) == float(norm.cdf((sr - bench) * math.sqrt(t - 1) / denom))
+
+
+# ---- B2.35 CSCV detail: degradation and probability of loss
+def test_b2_35_cscv_detail_matches_pbo_and_old_api():
+    for seed in range(4):
+        m = np.random.default_rng(seed).normal(0, 0.01, (240, 12))
+        d = stats.cscv_detail(m)
+        assert d["pbo"] == stats.pbo_cscv(m)
+        assert (d["pbo"], d["skipped"]) == stats.pbo_cscv_detail(m)
+        assert d["n_splits"] == 70 == len(d["logits"]) == len(d["is_sharpe"]) == len(d["oos_sharpe"])
+        # PBO is the share of non-positive logits (omega <= 0.5)
+        assert math.isclose(d["pbo"], np.mean(np.array(d["logits"]) <= 1e-15))
+        assert d["prob_oos_loss"] == np.mean(np.array(d["oos_sharpe"]) < 0)
+        # slope and R^2 equal an ordinary least-squares fit
+        slope, icpt = np.polyfit(d["is_sharpe"], d["oos_sharpe"], 1)
+        assert math.isclose(d["degradation_slope"], slope, rel_tol=1e-9, abs_tol=1e-12)
+        r2 = np.corrcoef(d["is_sharpe"], d["oos_sharpe"])[0, 1] ** 2
+        assert math.isclose(d["degradation_r2"], r2, rel_tol=1e-9, abs_tol=1e-12)
+        assert math.isclose(d["oos_is_ratio"], np.mean(d["oos_sharpe"]) / np.mean(d["is_sharpe"]))
+    # ties: the left-out count is the same as the old function's
+    col = np.tile([0.02, -0.01], 80)
+    tie = np.column_stack([col, col, np.tile([0.01, -0.012], 80)])
+    d = stats.cscv_detail(tie)
+    assert (d["pbo"], d["skipped"]) == stats.pbo_cscv_detail(tie)
+
+
+def test_b2_35_cscv_noise_vs_edge():
+    noise = np.random.default_rng(11).normal(0, 0.01, (400, 30))
+    d = stats.cscv_detail(noise)
+    assert 0.3 < d["prob_oos_loss"] < 0.8          # the noise winner loses out of sample about half the time
+    assert d["degradation_slope"] <= 0.1
+    assert d["oos_is_ratio"] < 0.5                  # most of the in-sample Sharpe is gone
+    edge = noise.copy()
+    edge[:, 7] += 0.004
+    e = stats.cscv_detail(edge)
+    assert e["prob_oos_loss"] < 0.05 and e["pbo"] < 0.1
+    assert e["oos_is_ratio"] > 0.5
+    # reproducible: no randomness inside
+    assert stats.cscv_detail(edge) == e
+
+
+def test_b2_35_cscv_detail_edges():
+    one = stats.cscv_detail(np.random.default_rng(0).normal(0, 0.01, (100, 1)))
+    assert one["pbo"] is None and one["skipped"] == 0 and one["logits"] == [] and one["prob_oos_loss"] is None
+    same = np.tile(np.random.default_rng(1).normal(0, 0.01, (100, 1)), (1, 3))  # identical results
+    d = stats.cscv_detail(same)
+    assert d["pbo"] is None and d["skipped"] == 70 and d["n_splits"] == 0 and d["degradation_slope"] is None
+    zero = np.zeros((64, 3))                                                      # all zero
+    assert stats.cscv_detail(zero)["pbo"] is None
+    for bad in (np.full((64, 3), np.nan), np.zeros(64), np.zeros((10, 3))):
+        with pytest.raises(stats.StatsError):
+            stats.cscv_detail(bad)
+    # an in-sample winner with no spread across splits gives NaN slope, not an error
+    flat_in = np.column_stack([np.tile([0.01, -0.01], 40), np.zeros(80) + 1e-9 * np.arange(80)])
+    out = stats.cscv_detail(flat_in)
+    assert out["n_splits"] + out["skipped"] == 70
+
+
+# ---- B2.36 Reality Check and SPA
+def _spa_cases():
+    rng = np.random.default_rng(1)
+    noise = rng.normal(0, 0.01, (365, 40))
+    edge = noise.copy()
+    edge[:, 3] += 0.003
+    mixed = rng.normal(0, 0.01, (500, 5))
+    mixed[:, 0] += 0.0012
+    mixed[:, 1] -= 0.004
+    return {"noise40": noise, "edge40": edge, "mixed5": mixed}
+
+
+# Offline cross-check against arch 9.0 (arch.bootstrap.SPA, benchmark losses 0, model losses -returns,
+# bootstrap="circular", block_size=5, reps=20000, seed=0), run once on a development machine; arch is
+# not a dependency. Non-studentised (Reality Check, upper) p-values agree exactly (same random draws);
+# arch 9.0 re-studentises inside every resample, which this module does not, so SPA p-values differ a little.
+ARCH_RC_UPPER = {"noise40": 0.98045, "edge40": 0.0162, "mixed5": 0.02115}
+ARCH_SPA = {"noise40": (0.8975, 0.9659, 0.9729), "edge40": (0.0305, 0.0510, 0.0539),
+            "mixed5": (0.0140, 0.0198, 0.0241)}  # lower, consistent, upper
+
+
+def test_b2_36_spa_cross_check_with_arch():
+    for name, m in _spa_cases().items():
+        rc = stats.spa_test(m, n_resamples=20000, block=5, seed=0, method="rc")
+        assert math.isclose(rc["p_value"], ARCH_RC_UPPER[name], abs_tol=1e-12), name
+        spa = stats.spa_test(m, n_resamples=20000, block=5, seed=0)
+        for ours, theirs in zip((spa["p_lower"], spa["p_value"], spa["p_upper"]), ARCH_SPA[name]):
+            assert abs(ours - theirs) < 0.02, (name, ours, theirs)
+
+
+def test_b2_36_spa_noise_edge_and_order():
+    cases = _spa_cases()
+    noise = stats.spa_test(cases["noise40"])
+    assert noise["p_value"] > 0.10 and noise["n_results"] == 40 and noise["block"] == 5
+    edge = stats.spa_test(cases["edge40"])
+    assert edge["p_value"] < 0.05 and edge["best"] == 3
+    for m in cases.values():
+        d = stats.spa_test(m)
+        assert d["p_lower"] <= d["p_value"] <= d["p_upper"]
+        # statistic by hand: max(0, max_k sqrt(T) mean_k / omega_k)
+        assert d["statistic"] >= 0.0
+    # independent re-computation of the statistic and the consistent p-value
+    m = cases["mixed5"]
+    t, k = m.shape
+    rng = np.random.default_rng(7)
+    boot = np.empty((300, k))
+    for b in range(300):
+        starts = rng.integers(0, t, -(-t // 5))
+        idx = ((starts[:, None] + np.arange(5)[None, :]) % t).ravel()[:t]
+        boot[b] = m[idx].mean(0)
+    mu = m.mean(0)
+    omega = np.sqrt(t * ((boot - mu) ** 2).mean(0))
+    tstat = np.sqrt(t) * mu / omega
+    stat = max(0.0, tstat.max())
+    keep = tstat >= -math.sqrt(2 * math.log(math.log(t)))
+    sims = np.maximum(0.0, (np.sqrt(t) * (boot - np.where(keep, mu, 0.0)) / omega).max(1))
+    got = stats.spa_test(m, n_resamples=300, block=5, seed=7)
+    assert math.isclose(got["statistic"], stat, rel_tol=1e-12)
+    assert got["p_value"] == float((sims >= stat).mean())
+    # White's Reality Check is never below the SPA upper bound's non-studentised cousin by construction:
+    rc = stats.spa_test(m, n_resamples=300, block=5, seed=7, method="rc")
+    assert rc["p_lower"] == rc["p_value"] == rc["p_upper"]
+    assert math.isclose(rc["statistic"], math.sqrt(t) * mu.max())
+
+
+def test_b2_36_spa_reproducible_and_edges():
+    m = _spa_cases()["mixed5"]
+    assert stats.spa_test(m, seed=3) == stats.spa_test(m, seed=3)
+    assert stats.spa_test(m, n_resamples=500, seed=3) != stats.spa_test(m, n_resamples=500, seed=4)
+    # identical columns: no error, same answer as one of them
+    col = m[:, :1]
+    same = stats.spa_test(np.hstack([col, col, col]), n_resamples=500, seed=1)
+    alone = stats.spa_test(col, n_resamples=500, seed=1)
+    assert same["p_value"] == alone["p_value"]
+    assert math.isclose(same["statistic"], alone["statistic"], rel_tol=1e-12)
+    # all zero: nothing beats doing nothing, p = 1
+    z = stats.spa_test(np.zeros((100, 4)), n_resamples=200)
+    assert z["p_value"] == 1.0 and z["statistic"] == 0.0
+    assert stats.spa_test(np.zeros((100, 4)), n_resamples=200, method="rc")["p_value"] == 1.0
+    # a flat column next to real ones is ignored, not a division by zero
+    mixed = np.column_stack([np.zeros(200), m[:200, 0]])
+    assert stats.spa_test(mixed, n_resamples=200)["best"] == 1
+    # 1-D input is one result
+    assert stats.spa_test(m[:, 0], n_resamples=200)["n_results"] == 1
+    # block=None follows the dependence: a block-repeated series gets long blocks
+    dep = np.repeat(np.random.default_rng(2).normal(0, 0.01, (40, 2)), 10, axis=0)
+    assert stats.spa_test(dep, n_resamples=50)["block"] >= 10
+    assert stats.spa_test(m, n_resamples=50)["block"] == 5
+    for bad, kw in ((np.full((50, 2), np.nan), {}), (np.zeros((9, 2)), {"block": 5}),
+                    (np.zeros((2, 2)), {"block": 1}), (np.zeros((50, 2, 2)), {}), (m, {"method": "x"}),
+                    (m, {"n_resamples": 0}), (m, {"block": 0}), (m, {"block": 2.5}), (m, {"n_resamples": True})):
+        with pytest.raises(stats.StatsError):
+            stats.spa_test(bad, **kw)
+
+
+def test_b2_36_spa_runtime_bound():
+    import time
+    m = np.random.default_rng(0).normal(0, 0.01, (365, 40))
+    start = time.perf_counter()
+    stats.spa_test(m)
+    assert time.perf_counter() - start < 5.0  # about 0.05 s on a laptop; a web request must not time out
 
 
 if __name__ == "__main__":

@@ -124,14 +124,15 @@ def test_b4_4_checkup_sample_reproduces_readme():
 
 def test_b4_3_changelog_and_version():
     version = oss_backtest_kit.__version__
-    assert version == "0.4.0"   # written out on purpose: whoever changes the version must update this test too
+    assert version == "0.5.0"   # written out on purpose: whoever changes the version must update this test too
     assert 'version = "%s"' % version in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert re.findall(r"^## (\S+)", log, flags=re.M)[:4] == [version, "0.3.0", "0.2.0", "0.1.0"]
+    assert re.findall(r"^## (\S+)", log, flags=re.M)[:5] == [version, "0.4.0", "0.3.0", "0.2.0", "0.1.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "## Status\n\nVersion %s is released on PyPI." % version in readme
-    assert "release candidate" not in readme and "0.3.0" not in readme
-    assert "examples/quickstart.ipynb): install %s," % version in readme
+    # release candidate: README installs the last release (0.4.0) until 0.5.0 is on PyPI
+    assert "## Status\n\nVersion %s is a release candidate. Version 0.4.0 is available on PyPI." % version in readme
+    assert "0.3.0" not in readme
+    assert "examples/quickstart.ipynb): install 0.4.0," in readme
     assert "Available after installing" not in readme
     assert "python -m oss_backtest_kit.checkup --demo --html report.html" in readme
     assert 'description = "Overfitting checkups for existing freqtrade or CSV backtest results."' in (ROOT / "pyproject.toml").read_text(encoding="ascii")

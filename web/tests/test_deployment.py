@@ -26,7 +26,7 @@ def test_streamlit_minimum_supports_upload_limit():
     assert lower_bounds and max(lower_bounds) >= Version("1.53")
     assert "1.53" in streamlit.specifier and "2" not in streamlit.specifier
     kit = next(r for r in requirements if r.name == "oss-backtest-kit")
-    assert str(kit.specifier) == "==0.4.0"
+    assert str(kit.specifier) == "==0.5.0"
 
 
 def test_dev_requirements_and_readme_acceptance_command():

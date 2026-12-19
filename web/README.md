@@ -35,7 +35,7 @@ PYTHONPATH=../src:. python3 -m streamlit run app.py --server.headless true --ser
 打开 `http://127.0.0.1:8765`；结束后按 Ctrl-C 关闭服务。
 `.streamlit/config.toml` 的 `[server] maxUploadSize = 20` 将 HTTP 上传上限设为
 20 MiB；控件和 core 也各检查 20 MiB。从 web 启动才能读取这份项目配置。
-依赖为 `streamlit>=1.53,<2`（上传限额参数从 1.53 起）和 `oss-backtest-kit==0.4.0`。
+依赖为 `streamlit>=1.53,<2`（上传限额参数从 1.53 起）和 `oss-backtest-kit==0.5.0`。
 回到仓库根目录后，先安装验收依赖（AppTest 上传支持需要 Streamlit ≥1.56），再验收：
 
 ```bash
@@ -45,7 +45,7 @@ PYTHONPATH=src:web python3 -m pytest web/tests tests -q
 
 ## Hugging Face Spaces 部署步骤（仅说明，本任务不执行）
 
-1. 确认 `oss-backtest-kit==0.4.0` 已在包索引发布，再创建使用 Docker 模板的 Space。
+1. 确认 `oss-backtest-kit==0.5.0` 已在包索引发布，再创建使用 Docker 模板的 Space。
 2. 把 web/ 目录内容作为 Space 根目录上传，另需 core.py 与 app.py 同目录。
    完整部署文件清单：`README.md`、`Dockerfile`、`app.py`、`core.py`、
    `requirements.txt`、`.streamlit/config.toml`（须包含隐藏目录）。

@@ -1,2 +1,2 @@
 streamlit>=1.53,<2
-oss-backtest-kit==0.4.0
+oss-backtest-kit==0.5.0

@@ -12,7 +12,7 @@ English: [README.md](README.md)
 安装已发布的版本，即可生成合成数据演示报告。无需准备结果文件，也无需安装 matplotlib。
 
 ```bash
-python -m pip install oss-backtest-kit==0.4.0
+python -m pip install oss-backtest-kit==0.5.0
 python -m oss_backtest_kit.checkup --demo --html report.html
 ```
 
@@ -32,7 +32,7 @@ python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html
 
 在本地打开 `report.html`。如果输入是 CSV，在同一条命令中填入 CSV 路径即可。体检不会下载任何内容，也无需账号。详见下文的[回测结果输入速查](#回测结果输入速查)。
 
-想用 Colab？[运行快速入门笔记本](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb)，安装 0.4.0 后，先查看合成数据的体检报告，再学习回测引擎教程。
+想用 Colab？[运行快速入门笔记本](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb)，安装 0.5.0 后，先查看合成数据的体检报告，再学习回测引擎教程。
 
 要查看真实导出文件的例子，可以[复现 freqtrade 2026.10 期货回测体检](https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md)。其中有 43 个日收益率，单份结果的 PBO 显示为 `n/a`，回撤按已实现净值计算。
 
@@ -94,7 +94,7 @@ date,equity
 
 ## 项目状态
 
-0.5.0 是候选发布版本。0.4.0 已在 PyPI 发布；JSON 报告、`--fail-on` 以及 MinTRL、SPA、回撤风险三行需要 0.5.0。项目持续维护，欢迎提交错误报告和 pull request（拉取请求）。在 1.0 之前，API 仍可能变动。详见 [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md)。
+0.5.0 已在 PyPI 发布。项目持续维护，欢迎提交错误报告和 pull request（拉取请求）。在 1.0 之前，API 仍可能变动。详见 [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md)。
 
 ## 环境要求与安装
 

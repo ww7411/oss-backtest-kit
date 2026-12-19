@@ -12,7 +12,7 @@
 Install the released version, then generate the synthetic demo report (no result file or matplotlib needed):
 
 ```bash
-python -m pip install oss-backtest-kit==0.4.0
+python -m pip install oss-backtest-kit==0.5.0
 python -m oss_backtest_kit.checkup --demo --html report.html
 ```
 
@@ -32,7 +32,7 @@ python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html
 
 Open `report.html` locally. Use a CSV path in the same command for CSV input. Nothing is downloaded and no account is needed. See the [input quick reference](#your-results-quick-reference) below.
 
-Prefer Colab? [Run the quick start notebook](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb): install 0.4.0, then display the synthetic checkup report before the engine tutorial.
+Prefer Colab? [Run the quick start notebook](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb): install 0.5.0, then display the synthetic checkup report before the engine tutorial.
 
 For a real export, [reproduce the freqtrade 2026.10 futures checkup](https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md): 43 daily returns, single-result PBO `n/a`, and drawdown from realised equity.
 
@@ -94,7 +94,7 @@ This project is for **research and education only**. It is **not investment advi
 
 ## Status
 
-Version 0.5.0 is a release candidate. Version 0.4.0 is available on PyPI. The JSON report, `--fail-on` and the MinTRL, SPA and drawdown risk lines need 0.5.0. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
+Version 0.5.0 is released on PyPI. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
 
 ## Requirements and install
 

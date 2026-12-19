@@ -6,5 +6,6 @@ include examples/checkup_sample.md
 include examples/freqtrade_checkup.md
 recursive-include tests *.py *.csv *.json *.feather
 include docs/SPEC_B.md
+include docs/METHODS.md
 include docs/social_preview.png
 prune tests/audit_ce

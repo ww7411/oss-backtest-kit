@@ -192,7 +192,7 @@ python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report 
 - `--trials N` 表示实际试过的版本总数，**包括没有保存的版本**。省略此项时，会使用结果文件数，报告会注明这一点。N 过小会让 DSR 对多次尝试的惩罚过轻。只有一份结果且未给出 `--trials` 时，无法做去偏调整，DSR 一栏会注明无法判断，总评最高为 CAUTION。只有确实只试过一个版本时，才应传入 `--trials 1`。有多份结果但未给出 `--trials` 时，结果数量只是尝试次数的下限，因此总评同样最高为 CAUTION。
 - 当相邻日期的收益率存在依赖关系（例如连续多天的值相近）时，数据提供的证据少于行数所暗示的证据。报告会在 `Serial dependence`（序列依赖）一项中估算多少行才相当于一个独立观测值，并以这个有效样本量评定 PSR、DSR、样本量规则和 bootstrap（自助法）的结果。
 - 有两份或更多结果时，报告还会给出 PBO（Probability of Backtest Overfitting，并说明选中的版本在未见过的那一半数据上亏钱的比例）和 SPA 检验（Hansen 的数据窥探检验：保存的结果中最好的那个，会不会只是运气？）。Sharpe、PSR、DSR 和自助法各栏描述的都是 Sharpe 最高的那个版本，或你通过 `--select` 指定的版本。
-- MinTRL（最短记录长度）表示：Sharpe 如此的一段记录，在去偏后要达到 95% 置信度需要多少个观测值。它与 DSR 同时通过，回答"还需要多长的记录"。回撤风险（INFO）是自助法重抽样下最大回撤的中位数和第 95 百分位数。
+- MinTRL（最短记录长度）表示：Sharpe 如此的一段记录，在去偏后要达到 95% 置信度需要多少个观测值。它的结论总与 DSR 一致，回答"还需要多长的记录"。回撤风险（INFO）是自助法重抽样下最大回撤的中位数和第 95 百分位数。
 - `--json out.json` 会同时把报告写成 JSON（`--json -` 则改为在屏幕上输出 JSON，不输出 Markdown）。字段说明、全部公式和参考文献见 [docs/METHODS.md](https://github.com/ww7411/oss-backtest-kit/blob/main/docs/METHODS.md)。
 - 退出状态 0 表示体检已运行，无论结论如何。2 表示无法检查输入，具体原因见 stderr。加 `--fail-on fail`（或 `--fail-on caution`）时，总评为 FAIL（或 CAUTION、FAIL）则退出状态为 1，报告照常写出。默认的 `--fail-on never` 保持 0。
 

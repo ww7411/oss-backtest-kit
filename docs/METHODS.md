@@ -30,7 +30,7 @@ pass. Without `--trials`, DSR, MinTRL and SPA cannot pass.
 | Annualised Sharpe | `SR * sqrt(periods per year)` | >= 1.0 | >= 0.5 | below 0.5 |
 | PSR | `Phi((SR - 0) * sqrt(T - 1) / sqrt(1 - skew * SR + (kurt - 1) / 4 * SR^2))` (Bailey and Lopez de Prado 2012) | >= 0.95 | >= 0.90 | below 0.90 |
 | DSR | PSR against `SR*`, the expected best Sharpe of `N` tries by luck (Bailey and Lopez de Prado 2014); the variance across trials is the larger of the saved results' Sharpe variance and the null sampling variance | >= 0.95 | >= 0.90 | below 0.90 |
-| MinTRL | see below | ratio >= 1.0 | >= 0.5 | below 0.5 or not reachable |
+| MinTRL | see below | ratio >= 1.0 | >= 0.607 | below 0.607 or not reachable |
 | Sharpe 95% interval | circular block bootstrap of the annualised Sharpe, percentile interval | lower end above 0 | range includes 0, estimate above 0 | upper end or estimate at or below 0 |
 | PBO | CSCV, 8 blocks, 70 splits (Bailey, Borwein, Lopez de Prado and Zhu 2017) | <= 0.20 | <= 0.50 | above 0.50 |
 | SPA | see below | p <= 0.05 | p <= 0.10 | p above 0.10 |
@@ -53,10 +53,13 @@ enough (`not reachable`, a fail).
 
 The line is graded on `(available - 1) / (MinTRL - 1)`, where `available` is
 `T` (or `T / tau`). Because PSR depends on the length only through
-`sqrt(T - 1)`, this ratio is at least 1 exactly when DSR is at least 0.95: the
-line passes exactly when DSR passes. A ratio of 0.5 corresponds to a DSR of
-about 0.878, so for one result MinTRL is never graded worse than DSR. It adds
-the answer to "how much longer would the record need to be?".
+`sqrt(T - 1)`, the ratio equals `(z_DSR / z_0.95)^2`, where `z_DSR` is the
+normal quantile of the DSR value. So the ratio is at least 1 exactly when DSR
+is at least 0.95, and at least `(z_0.90 / z_0.95)^2 = (1.2816 / 1.6449)^2`,
+about 0.607, exactly when DSR is at least 0.90. The caution limit is chosen
+that way so the MinTRL line always gives the same verdict as the DSR line and
+the two never contradict each other in one report. It adds the answer to "how
+much longer would the record need to be?".
 
 Check against the paper's normal case: `SR = 0.1`, `skew = 0`, `kurt = 3`,
 `SR* = 0`, 95% gives `1 + 1.005 * (1.6449 / 0.1)^2 = 272.9` observations.
@@ -106,8 +109,9 @@ observed one. Pure numpy; no extra dependency.
 Cross-check: on three fixed-seed cases the Reality Check p-values equal the
 non-studentised SPA "upper" p-values of the `arch` package (version 9.0,
 circular bootstrap, same block and seed) exactly, and the SPA p-values are
-within 0.02 of `arch`'s (`arch` re-estimates the standard error inside every
-resample; this module does not). The constants are in `tests/test_stats.py`;
+within 0.02 of `arch`'s (`arch`, with its default `nested=False`, studentises
+with a kernel estimate of the long-run variance matched to the bootstrap; this
+module uses the standard deviation over the resamples). The constants are in `tests/test_stats.py`;
 `arch` is not a dependency and is not used in CI.
 
 SPA sees only the saved results. Versions you tried but did not save are

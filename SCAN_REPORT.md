@@ -41,7 +41,7 @@ Scanned with Python's standard lexer module (the lexer); every numeric literal w
 - Checkup and loaders (new in 0.2.0): grade thresholds (0.95 / 0.90 for PSR and DSR, 0.20 / 0.50 for PBO, Sharpe 1.0 / 0.5), observation limits (30 minimum, 180 for a pass), 100 for percent display, bootstrap defaults (2000, block 5), loader safety limits (5 million CSV rows, 128 MiB of freqtrade JSON, a 20-year span limit, 80% date overlap, 16 minimum days), timestamp range 2009 to 2100, 20 names listed in a report; serial dependence: 1.5 for the autocorrelation time below which rows count as independent, 3 as the smallest effective sample, 4 as the fewest bootstrap blocks. They are conventions from the literature or input guards.
 - Synthetic demo (new in 0.3.0): seed 0, 40 noise variants, 365 daily observations and scale 0.01; the preview uses the same invented inputs.
 - CSV timestamp parsing (0.4.0): integer nanosecond conversion, up to nine fractional digits, and offset minute bounds.
-- Checkup additions (0.5.0): MinTRL grade limits 1.0 / 0.5 (record available / needed), SPA p-value limits 0.05 / 0.10, the 0.95 default probability of `stats.min_trl`, 3 as the fewest observations for `min_trl` and `spa_test`, and the bootstrap defaults (2000 resamples, block 5) and S=8 CSCV blocks repeated in `spa_test` and `cscv_detail`; the drawdown risk line reuses the existing bootstrap quantiles.
+- Checkup additions (0.5.0): MinTRL grade limits 1.0 / (z_0.90 / z_0.95)^2, about 0.607 (record available / needed; computed from the 0.90 and 0.95 normal quantiles so the line matches DSR), SPA p-value limits 0.05 / 0.10, the 0.95 default probability of `stats.min_trl`, 3 as the fewest observations for `min_trl` and `spa_test`, and the bootstrap defaults (2000 resamples, block 5) and S=8 CSCV blocks repeated in `spa_test` and `cscv_detail`; the drawdown risk line reuses the existing bootstrap quantiles.
 - Nothing here is a tuned trading parameter.
 
 ```
@@ -53,37 +53,38 @@ src/oss_backtest_kit/_disclosure.py:6: 5
 src/oss_backtest_kit/_disclosure.py:19: 100
 src/oss_backtest_kit/_disclosure.py:42: 10
 src/oss_backtest_kit/_disclosure.py:58: 3
-src/oss_backtest_kit/checkup.py:36: 0.5
-src/oss_backtest_kit/checkup.py:37: 0.95
-src/oss_backtest_kit/checkup.py:37: 0.90
+src/oss_backtest_kit/checkup.py:37: 0.5
 src/oss_backtest_kit/checkup.py:38: 0.95
 src/oss_backtest_kit/checkup.py:38: 0.90
-src/oss_backtest_kit/checkup.py:39: 0.20
-src/oss_backtest_kit/checkup.py:39: 0.50
-src/oss_backtest_kit/checkup.py:40: 0.5
-src/oss_backtest_kit/checkup.py:41: 0.05
-src/oss_backtest_kit/checkup.py:41: 0.10
-src/oss_backtest_kit/checkup.py:44: 30
-src/oss_backtest_kit/checkup.py:45: 180
-src/oss_backtest_kit/checkup.py:46: 30
-src/oss_backtest_kit/checkup.py:223: 100
+src/oss_backtest_kit/checkup.py:39: 0.95
+src/oss_backtest_kit/checkup.py:39: 0.90
+src/oss_backtest_kit/checkup.py:40: 0.20
+src/oss_backtest_kit/checkup.py:40: 0.50
+src/oss_backtest_kit/checkup.py:43: 0.90
+src/oss_backtest_kit/checkup.py:43: 0.95
+src/oss_backtest_kit/checkup.py:44: 0.05
+src/oss_backtest_kit/checkup.py:44: 0.10
+src/oss_backtest_kit/checkup.py:47: 30
+src/oss_backtest_kit/checkup.py:48: 180
+src/oss_backtest_kit/checkup.py:49: 30
 src/oss_backtest_kit/checkup.py:226: 100
-src/oss_backtest_kit/checkup.py:227: 100
-src/oss_backtest_kit/checkup.py:233: 0.999
-src/oss_backtest_kit/checkup.py:233: 100
-src/oss_backtest_kit/checkup.py:264: 4
-src/oss_backtest_kit/checkup.py:274: 100
-src/oss_backtest_kit/checkup.py:274: 100
+src/oss_backtest_kit/checkup.py:229: 100
+src/oss_backtest_kit/checkup.py:230: 100
+src/oss_backtest_kit/checkup.py:236: 0.999
+src/oss_backtest_kit/checkup.py:236: 100
+src/oss_backtest_kit/checkup.py:267: 4
 src/oss_backtest_kit/checkup.py:277: 100
 src/oss_backtest_kit/checkup.py:277: 100
-src/oss_backtest_kit/checkup.py:300: 1e-12
-src/oss_backtest_kit/checkup.py:303: 100
-src/oss_backtest_kit/checkup.py:314: 4
-src/oss_backtest_kit/checkup.py:350: 100
-src/oss_backtest_kit/checkup.py:390: 2000
-src/oss_backtest_kit/checkup.py:390: 5
-src/oss_backtest_kit/checkup.py:418: 3.0
-src/oss_backtest_kit/checkup.py:449: 0.05
+src/oss_backtest_kit/checkup.py:280: 100
+src/oss_backtest_kit/checkup.py:280: 100
+src/oss_backtest_kit/checkup.py:303: 1e-12
+src/oss_backtest_kit/checkup.py:306: 100
+src/oss_backtest_kit/checkup.py:317: 4
+src/oss_backtest_kit/checkup.py:353: 100
+src/oss_backtest_kit/checkup.py:393: 2000
+src/oss_backtest_kit/checkup.py:393: 5
+src/oss_backtest_kit/checkup.py:421: 3.0
+src/oss_backtest_kit/checkup.py:452: 0.05
 src/oss_backtest_kit/data/__main__.py:63: 4
 src/oss_backtest_kit/data/_http.py:59: 64
 src/oss_backtest_kit/data/_http.py:59: 1024

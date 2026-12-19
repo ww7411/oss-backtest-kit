@@ -80,9 +80,11 @@ def test_b2_1_metrics_match_stats():
 
 # ---- B2.2
 def test_b2_2_threshold_boundaries():
-    assert ck.THRESHOLDS == {"sharpe": (1.0, 0.5), "psr": (0.95, 0.90), "dsr": (0.95, 0.90), "pbo": (0.20, 0.50)}
+    # 0.5.0 added min_trl and spa; the four 0.4.0 entries are unchanged
+    assert ck.THRESHOLDS == {"sharpe": (1.0, 0.5), "psr": (0.95, 0.90), "dsr": (0.95, 0.90), "pbo": (0.20, 0.50),
+                             "min_trl": (1.0, 0.5), "spa": (0.05, 0.10)}
     eps = 1e-9
-    for key in ("sharpe", "psr", "dsr"):
+    for key in ("sharpe", "psr", "dsr", "min_trl"):
         good, ok = ck.THRESHOLDS[key]
         assert grade(key, good) == "pass" and grade(key, good + eps) == "pass"
         assert grade(key, good - eps) == "caution" and grade(key, ok) == "caution"
@@ -90,6 +92,8 @@ def test_b2_2_threshold_boundaries():
     assert grade("pbo", 0.0) == "pass" and grade("pbo", 0.20) == "pass"
     assert grade("pbo", 0.20 + 1e-9) == "caution" and grade("pbo", 0.50) == "caution"
     assert grade("pbo", 0.50 + 1e-9) == "fail" and grade("pbo", 1.0) == "fail"
+    assert grade("spa", 0.05) == "pass" and grade("spa", 0.05 + 1e-9) == "caution"
+    assert grade("spa", 0.10) == "caution" and grade("spa", 0.10 + 1e-9) == "fail"
     for key in ck.THRESHOLDS:
         assert grade(key, float("nan")) == "fail" and grade(key, None) == "fail"
     assert grade_bootstrap(1.0, 0.1, 2.0) == "pass"
@@ -947,3 +951,123 @@ def test_b2_33_pbo_ties_and_aligned_matrix_hint(tmp_path):
     with pytest.raises(CheckupError, match="already aligned.*when loading the data") as e:
         checkup(loaders.load_returns(str(d)), n_trials=3)
     assert "Pass fill_flat=True (--fill-flat)" not in str(e.value)
+
+
+# ---- B2.37 0.5.0 lines: order, and the overall verdict of a single result is unchanged
+_RANK = {"info": 0, "pass": 0, "caution": 1, "fail": 2}
+_OLD_KEYS = ("sharpe", "max_drawdown", "psr", "dsr", "bootstrap", "pbo", "n_effective")
+
+
+def _old_overall(rep):
+    got = {rep.metric(k).verdict for k in _OLD_KEYS}
+    return "fail" if "fail" in got else "caution" if "caution" in got else "pass"
+
+
+def test_b2_37_new_lines_order_and_single_result_overall():
+    rep = checkup(series(3), n_trials=1, n_resamples=300)
+    assert [m.key for m in rep.metrics] == ["sharpe", "max_drawdown", "drawdown_risk", "psr", "dsr", "min_trl",
+                                            "bootstrap", "pbo", "spa", "n_effective"]
+    # one result: MinTRL never grades worse than DSR, so the overall verdict is the 0.4.0 one
+    for seed in range(12):
+        for mu in (-0.0005, 0.0005, 0.001, 0.002):
+            for t in (120, 250, 600):
+                for trials in (None, 1, 5):
+                    r = checkup(series(seed, t, mu), n_trials=trials, n_resamples=100)
+                    assert _RANK[r.metric("min_trl").verdict] <= _RANK[r.metric("dsr").verdict]
+                    assert r.overall == _old_overall(r)
+                    assert r.metric("spa").verdict == "info" and r.metric("drawdown_risk").verdict == "info"
+
+
+# ---- B2.38 MinTRL line
+def test_b2_38_min_trl_line():
+    from scipy.stats import norm
+    r = series(1, 1500, 0.0012)
+    rep = checkup(r, n_trials=1, n_resamples=200)
+    m, d = rep.metric("min_trl"), rep.metric("dsr")
+    assert m.detail["benchmark_sharpe"] == d.detail["benchmark_sharpe"] == 0.0
+    assert m.detail["needed"] == m.value == stats.min_trl(r, 0.0, 0.95)
+    assert m.detail["needed_vs_zero"] == stats.min_trl(r)
+    assert m.detail["available"] == 1500 and m.detail["prob"] == 0.95
+    assert m.shown == "1500 of %d" % math.ceil(m.value)
+    # pass exactly when DSR passes: (available - 1) / (needed - 1) >= 1  <=>  DSR >= 0.95
+    for seed in range(30):
+        for t in (200, 400, 900):
+            rep = checkup(series(seed, t, 0.0011), n_trials=1, n_resamples=50)
+            mt, ds = rep.metric("min_trl"), rep.metric("dsr")
+            assert (mt.verdict == "pass") == (ds.verdict == "pass"), (seed, t)
+            if mt.detail["ratio"] and math.isfinite(ds.value):
+                z = 1.6448536269514722 * math.sqrt(mt.detail["ratio"])
+                assert math.isclose(norm.cdf(z), ds.value, rel_tol=1e-9)
+    # several results: benchmark is DSR's expected best-of-N Sharpe; pure noise cannot reach it
+    demo = checkup(noise(0), n_trials=40, n_resamples=200)
+    m = demo.metric("min_trl")
+    assert m.detail["benchmark_sharpe"] == demo.metric("dsr").detail["benchmark_sharpe"] > 0
+    assert m.shown == "not reachable" and m.verdict == "fail" and m.value is None
+    assert math.isinf(m.detail["needed"]) and "no length of record would be enough" in m.text
+    # trials not given: at most caution, like DSR
+    up = checkup(series(1, 1500, 0.002), n_resamples=100).metric("min_trl")
+    assert up.verdict == "caution" and up.detail["ratio"] >= 1 and "cannot pass" in up.text
+    # short series: at most caution
+    short = checkup(series(1, 150, 0.006), n_trials=1, n_resamples=100).metric("min_trl")
+    assert short.verdict != "pass"
+    # serial dependence: the record available is the effective count (rounded down when shown)
+    dep = np.repeat(np.random.default_rng(3).normal(0.003, 0.01, 120), 5)
+    rep = checkup(dep, n_trials=1, n_resamples=100)
+    assert rep.tau >= stats.TAU_IGNORE
+    assert rep.metric("min_trl").detail["available"] == max(rep.n_eff, 3.0)
+    assert "independent observations" in rep.metric("min_trl").text
+
+
+# ---- B2.39 SPA line
+def test_b2_39_spa_line(monkeypatch):
+    rep = checkup(noise(0), n_trials=40, n_resamples=500)
+    m = rep.metric("spa")
+    want = stats.spa_test(noise(0), 500, rep.block_used, 0)
+    assert m.value == want["p_value"] and m.detail == want and m.shown == "%.3f" % m.value
+    assert m.verdict == "fail" and "may come from the search" in m.text and "DSR counts those" in m.text
+    e = checkup(edge(0), n_trials=6, n_resamples=500).metric("spa")
+    assert e.value <= 0.05 and e.verdict == "pass" and e.detail["best"] == 2
+    # trials not given: at most caution, with the reason
+    e2 = checkup(edge(0), n_resamples=500).metric("spa")
+    assert e2.verdict == "caution" and "cannot pass" in e2.text
+    # short: at most caution
+    assert checkup(edge(0, t=150, mu=0.01), n_trials=6, n_resamples=300).metric("spa").verdict != "pass"
+    # reproducible for a fixed seed, different for another
+    assert checkup(edge(1), n_trials=6, seed=4, n_resamples=300).metric("spa").detail == \
+        checkup(edge(1), n_trials=6, seed=4, n_resamples=300).metric("spa").detail
+    # a stats error is an info line, its text escaped like other errors
+
+    def boom(*a, **k):
+        raise stats.StatsError("series too short")
+    monkeypatch.setattr(stats, "spa_test", boom)
+    m = checkup(edge(0), n_trials=6, n_resamples=200).metric("spa")
+    assert m.verdict == "info" and m.value is None and m.shown == "n/a" and "Could not be computed" in m.text
+
+
+# ---- B2.40 PBO line: out-of-sample loss and degradation
+def test_b2_40_pbo_line_extra():
+    for mat, trials in ((noise(0), 40), (edge(0), 6)):
+        m = checkup(mat, n_trials=trials, n_resamples=200).metric("pbo")
+        d = stats.cscv_detail(mat)
+        assert m.value == stats.pbo_cscv(mat) == d["pbo"]  # value and verdict as in 0.4.0
+        for k in ("n_splits", "skipped", "prob_oos_loss", "oos_is_ratio", "degradation_slope", "degradation_r2"):
+            assert m.detail[k] == d[k]
+        assert "lost money on unseen data in %.0f%% of splits" % (100 * d["prob_oos_loss"]) in m.text
+    assert "averaged -0.32 times its in-sample Sharpe" in checkup(noise(0), n_trials=40).metric("pbo").text
+
+
+# ---- B2.41 drawdown risk line: information only
+def test_b2_41_drawdown_risk_line(tmp_path):
+    r = series(2, 400)
+    rep = checkup(r, n_trials=1, n_resamples=300, seed=3)
+    m = rep.metric("drawdown_risk")
+    b = stats.block_bootstrap(r, 300, rep.block_used, 3)
+    assert m.verdict == "info" and m.value == b["mdd_p95"] and m.detail["mdd_median"] == b["mdd_median"]
+    assert m.shown == "%.1f%% / %.1f%%" % (100 * b["mdd_median"], 100 * b["mdd_p95"])
+    assert "no verdict" in m.text and "closed trades" not in m.text
+    assert b["mdd_median"] <= b["mdd_p95"]
+    ft = checkup(_freqtrade_file(tmp_path / "t.json"), n_trials=1, n_resamples=100).metric("drawdown_risk")
+    assert "closed trades only" in ft.text
+    # too long blocks: n/a, still info
+    m = checkup(np.repeat([0.01, -0.012], 150), n_trials=1, n_resamples=50).metric("drawdown_risk")
+    assert m.shown == "n/a" and m.verdict == "info" and m.value is None and "too long" in m.text

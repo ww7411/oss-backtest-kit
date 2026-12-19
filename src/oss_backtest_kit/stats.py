@@ -357,10 +357,12 @@ def spa_test(matrix, n_resamples=2000, block=None, seed=0, method="spa"):
     * ``method="spa"`` (default): Hansen (2005) test of superior predictive
       ability. Statistic ``max(0, max_k sqrt(T) * mean_k / omega_k)``, where
       ``omega_k`` is the bootstrap standard deviation of ``sqrt(T) * mean_k``.
-      ``p_value`` is the consistent p-value (results whose t-statistic is below
-      ``-sqrt(2 log log T)`` are re-centred at their own mean, the others at 0);
-      ``p_lower`` re-centres every result at ``min(mean_k, 0)`` and ``p_upper``
-      at 0, so ``p_lower <= p_value <= p_upper``.
+      Under the null each resampled mean is shifted so that its expected
+      value is: 0 for results whose t-statistic is at least
+      ``-sqrt(2 log log T)`` and its own (clearly negative) mean for the others
+      (``p_value``, the consistent p-value); ``min(mean_k, 0)`` for every
+      result (``p_lower``); 0 for every result (``p_upper``, the least
+      favourable null). So ``p_lower <= p_value <= p_upper``.
     * ``method="rc"``: White (2000) Reality Check, statistic
       ``max_k sqrt(T) * mean_k`` (not studentised), every result re-centred at 0
       (the least favourable null). ``p_lower`` and ``p_upper`` equal ``p_value``.

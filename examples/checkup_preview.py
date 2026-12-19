@@ -5,6 +5,7 @@ From a checkout with the optional examples extra installed:
 Only drawing the PNG needs matplotlib; sample_report() uses numpy and scipy.
 """
 
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -28,6 +29,11 @@ def sample_report():
     return checkup(default_rng(0).normal(0, 0.01, (365, 40)), n_trials=40)
 
 
+def first_sentence(text):
+    """The first sentence of a report line, verbatim (the full text is in the Markdown sample)."""
+    return re.split(r"(?<=\.) (?=[A-Z])", text, maxsplit=1)[0]
+
+
 def draw_preview(report, path):
     """Render key report rows verbatim; no numbers or verdicts are hand-copied."""
     import matplotlib
@@ -46,7 +52,7 @@ def draw_preview(report, path):
     ax.axis("off")
     metrics = [report.metric(k) for k in ("sharpe", "psr", "dsr", "pbo")]
     rows = [[textwrap.fill(m.label, 28), m.shown, m.verdict.upper(),
-             textwrap.fill(m.text, 56)] for m in metrics]
+             textwrap.fill(first_sentence(m.text), 56)] for m in metrics]
     table = ax.table(cellText=rows, colLabels=["Check", "Value", "Verdict", "What it means"],
                      colWidths=[.27, .09, .10, .54], cellLoc="left", colLoc="left", bbox=[0, 0, 1, 1])
     table.auto_set_font_size(False)

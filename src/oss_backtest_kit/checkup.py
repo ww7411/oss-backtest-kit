@@ -27,13 +27,17 @@ from .loaders.matrix import source_info as _source_info
 from . import _disclosure as _dis
 
 __all__ = ["CheckupError", "Metric", "Report", "THRESHOLDS", "checkup", "grade", "grade_bootstrap", "main"]
+# Report JSON and --fail-on: see oss_backtest_kit.report.to_dict and docs/METHODS.md
 
 THRESHOLDS = {  # key: (pass at, caution at); see docs/SPEC_B.md for the basis
     "sharpe": (1.0, 0.5),   # higher is better: value >= first = pass, >= second = caution
     "psr": (0.95, 0.90),
     "dsr": (0.95, 0.90),
     "pbo": (0.20, 0.50),    # lower is better: value <= first = pass, <= second = caution
+    "min_trl": (1.0, 0.5),  # record available / record needed (MinTRL), higher is better
+    "spa": (0.05, 0.10),    # SPA p-value, lower is better
 }
+LOWER_IS_BETTER = ("pbo", "spa")
 MIN_OBS = 30     # fewer observations is an error
 SHORT_OBS = 180  # fewer observations: no pass, at most caution
 MIN_ACTIVE = 30  # fewer non-zero returns: no pass, at most caution (sparse strategies)
@@ -81,14 +85,24 @@ class Report:
         from .report import to_html
         return to_html(self)
 
+    def to_dict(self):
+        """Plain dict for JSON (schema in docs/METHODS.md); NaN and infinity become None."""
+        from .report import to_dict
+        return to_dict(self)
+
+    def to_json(self, indent=2):
+        """The :meth:`to_dict` result as a JSON text (strict JSON: no NaN)."""
+        from .report import to_json
+        return to_json(self, indent=indent)
+
 
 # ---- verdicts
 def grade(key, value):
-    """Verdict for ``key`` in sharpe / psr / dsr / pbo. NaN is a fail."""
+    """Verdict for ``key`` in sharpe / psr / dsr / pbo / min_trl / spa. NaN is a fail."""
     if value is None or not math.isfinite(value):
         return "fail"
     good, ok = THRESHOLDS[key]
-    if key == "pbo":
+    if key in LOWER_IS_BETTER:
         return "pass" if value <= good else "caution" if value <= ok else "fail"
     return "pass" if value >= good else "caution" if value >= ok else "fail"
 
@@ -242,6 +256,57 @@ def _m_dsr(r, trials, trial_sharpes, short, unstated=False, n_obs=None):
                   {"n_trials": trials, "benchmark_sharpe": bench})
 
 
+def _m_drawdown_risk(r, basis, opts):
+    label = "Drawdown risk (bootstrap)"
+    if opts["tau"] >= stats.TAU_IGNORE and r.size < 4 * opts["block"]:
+        return Metric("drawdown_risk", label, None, "n/a", "info", "Not estimated: blocks of %d are too long "
+                      "for %d rows." % (opts["block"], r.size))
+    try:
+        b = stats.block_bootstrap(r, opts["n_resamples"], opts["block"], opts["seed"], periods_per_year=opts["ppy"])
+    except stats.StatsError as e:
+        return Metric("drawdown_risk", label, None, "n/a", "info", "Could not be computed: %s." % e)
+    med, bad = b["mdd_median"], b["mdd_p95"]
+    text = ("Reshuffling the returns in blocks, the max drawdown was %.1f%% in a typical reshuffle and up to "
+            "%.1f%% in the worst 5%%. The order of returns is luck too: be ready for the larger number. This "
+            "is about loss you must bear, not overfitting, so it has no verdict." % (100 * med, 100 * bad))
+    if basis == "realised":
+        text += " Built from closed trades only, so the real figures while trades are open can be larger."
+    return Metric("drawdown_risk", label, bad, "%.1f%% / %.1f%%" % (100 * med, 100 * bad), "info", text,
+                  {"mdd_median": med, "mdd_p95": bad, "n_resamples": b["n_resamples"], "block": b["block"],
+                   "seed": b["seed"]})
+
+
+def _m_min_trl(r, dsr_metric, short, unstated, n_obs):
+    label = "Minimum track record (MinTRL)"
+    prob = THRESHOLDS["dsr"][0]
+    bench = dsr_metric.detail["benchmark_sharpe"]
+    have = float(r.size if n_obs is None else n_obs)
+    need = stats.min_trl(r, bench, prob)
+    detail = {"needed": need, "available": have, "benchmark_sharpe": bench, "prob": prob,
+              "needed_vs_zero": stats.min_trl(r, 0.0, prob), "ratio": None}
+    if math.isnan(need):
+        return Metric("min_trl", label, None, "n/a", "fail", "Could not be computed: the returns do not vary.",
+                      detail)
+    what = ("zero skill" if bench == 0 else "the best of %d tries by luck" % dsr_metric.detail["n_trials"])
+    unit = "observations" if n_obs is None else "independent observations"
+    if math.isinf(need):
+        ratio, shown = 0.0, "not reachable"
+        say = ("The Sharpe ratio is not above %s, so no length of record would be enough." % what)
+    else:
+        # (have - 1) / (need - 1) makes pass exactly the same as DSR >= 0.95
+        ratio = (have - 1.0) / max(need - 1.0, 1e-12)
+        shown = "%d of %d" % (_dis.floor_to(have), math.ceil(need))
+        say = ("About %d %s are needed to be %.0f%% sure the edge beats %s; there are %d."
+               % (math.ceil(need), unit, 100 * prob, what, _dis.floor_to(have)))
+    detail["ratio"] = ratio
+    verdict = _cap(grade("min_trl", ratio), short or unstated)
+    say += "" if math.isinf(need) else {"pass": " The record is long enough.",
+            "caution": " Keep testing before trusting it." if ratio < 1 else
+            " Long enough, but this line cannot pass (see the Notes).",
+            "fail": " Too short to tell skill from luck."}[verdict]
+    return Metric("min_trl", label, None if math.isinf(need) else need, shown, verdict, say, detail)
+
+
 def _m_bootstrap(r, short, opts):
     if opts["tau"] >= stats.TAU_IGNORE and r.size < 4 * opts["block"]:
         why = "block length" if opts["block"] > math.ceil(opts["tau"]) else "dependence"
@@ -265,6 +330,7 @@ def _pbo_metric(m, short):
                       "Needs two or more results (one per parameter set) to estimate.")
     try:
         v, left_out = stats.pbo_cscv_detail(m)
+        d = stats.cscv_detail(m) if v is not None else None
     except stats.StatsError as e:
         return Metric("pbo", label, None, "n/a", "info", "Could not be computed: %s." % e)
     if v is None:
@@ -277,7 +343,34 @@ def _pbo_metric(m, short):
            }[verdict]
     if left_out:
         say += " %d splits were left out because the results tied in them." % left_out
-    return Metric("pbo", label, v, "%.2f" % v, verdict, say)
+    loss, ratio = d["prob_oos_loss"], d["oos_is_ratio"]
+    say += " The chosen version lost money on unseen data in %.0f%% of splits" % (100 * loss)
+    say += ("; its unseen Sharpe averaged %.2f times its in-sample Sharpe." % ratio
+            if ratio is not None and math.isfinite(ratio) else ".")
+    keys = ("n_splits", "skipped", "prob_oos_loss", "oos_is_ratio", "degradation_slope", "degradation_r2")
+    return Metric("pbo", label, v, "%.2f" % v, verdict, say, {k: d[k] for k in keys})
+
+
+def _spa_metric(m, capped, n_results_given, opts):
+    label = "SPA (data snooping)"
+    if m.shape[1] < 2:
+        return Metric("spa", label, None, "n/a", "info", "Needs two or more results.")
+    try:
+        d = stats.spa_test(m, opts["n_resamples"], opts["block"], opts["seed"])
+    except stats.StatsError as e:
+        return Metric("spa", label, None, "n/a", "info", "Could not be computed: %s." % e)
+    v, k = d["p_value"], m.shape[1]
+    verdict = _cap(grade("spa", v), capped or not n_results_given)
+    say = {"pass": "The best of the %d results beats not trading even after allowing for picking it (p = %.3f).",
+           "caution": "Only weak evidence that the best of the %d results beats not trading once picking it is "
+                      "allowed for (p = %.3f).",
+           "fail": "No evidence that the best of the %d results beats not trading once picking it is allowed for "
+                   "(p = %.3f); its edge may come from the search."}[verdict] % (k, v)
+    if verdict == "caution" and v <= THRESHOLDS["spa"][0]:
+        say = ("The best of the %d results beats not trading after allowing for picking it (p = %.3f), but this "
+               "line cannot pass (see the Notes)." % (k, v))
+    say += " It sees only these results, not versions you did not save; DSR counts those."
+    return Metric("spa", label, v, "%.3f" % v, verdict, say, d)
 
 
 def _neff_metric(m, trials):
@@ -326,9 +419,11 @@ def checkup(source, n_trials=None, select=None, n_resamples=2000, block=5, seed=
     capped = short or sparse or _dis.too_much_dropped(row)
     ts = [stats.sharpe(m[:, k]) for k in range(m.shape[1])] if m.shape[1] > 1 else ()
     opts = {"n_resamples": n_resamples, "block": block_used, "seed": seed, "ppy": ppy, "tau": tau}
-    metrics = [_m_sharpe(r, capped, ppy), _m_drawdown(r, basis), _m_psr(r, capped, n_obs),
-               _m_dsr(r, trials, ts, capped, not given, n_obs),
-               _m_bootstrap(r, capped, opts), _pbo_metric(m, capped), _neff_metric(m, trials)]
+    m_dsr = _m_dsr(r, trials, ts, capped, not given, n_obs)
+    metrics = [_m_sharpe(r, capped, ppy), _m_drawdown(r, basis), _m_drawdown_risk(r, basis, opts),
+               _m_psr(r, capped, n_obs), m_dsr, _m_min_trl(r, m_dsr, capped, not given, n_obs),
+               _m_bootstrap(r, capped, opts), _pbo_metric(m, capped), _spa_metric(m, capped, given, opts),
+               _neff_metric(m, trials)]
     return Report(metrics=metrics, names=names, selected=names[j], n_obs=int(m.shape[0]),
                   n_results=int(m.shape[1]), n_trials=trials, trials_given=given, short=short, sparse=sparse,
                   active=active, periods_per_year=ppy,

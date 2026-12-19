@@ -82,7 +82,7 @@ def test_b3_4_labels_escaped():
     assert "|" not in head  # a name cannot start a table cell outside the table
     assert not re.search(r"(?m)^#{1,6} Heading", md) and "\n# Heading" not in md
     rows = [ln for ln in md.splitlines() if ln.startswith("|")]
-    assert len(rows) == 2 + 7 + 2 + 6  # results table, thresholds table: header, rule, rows
+    assert len(rows) == 2 + 10 + 2 + 8  # results table, thresholds table: header, rule, rows (0.5.0: +3, +2)
     assert all(re.sub(r"\\.", "", ln).count("|") == 5 for ln in rows)
     many = checkup(np.random.default_rng(0).normal(0, 0.01, (200, 30)))  # name list is capped
     assert "and 10 more" in many.to_markdown()

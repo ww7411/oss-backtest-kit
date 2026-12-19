@@ -82,7 +82,10 @@ def test_b2_1_metrics_match_stats():
 def test_b2_2_threshold_boundaries():
     # 0.5.0 added min_trl and spa; the four 0.4.0 entries are unchanged
     assert ck.THRESHOLDS == {"sharpe": (1.0, 0.5), "psr": (0.95, 0.90), "dsr": (0.95, 0.90), "pbo": (0.20, 0.50),
-                             "min_trl": (1.0, 0.5), "spa": (0.05, 0.10)}
+                             "min_trl": (1.0, ck.THRESHOLDS["min_trl"][1]), "spa": (0.05, 0.10)}
+    # MinTRL caution limit = (z_0.90 / z_0.95)^2, the ratio at which DSR is exactly 0.90
+    assert math.isclose(ck.THRESHOLDS["min_trl"][1], (1.2815515655446004 / 1.6448536269514722) ** 2, rel_tol=1e-12)
+    assert round(ck.THRESHOLDS["min_trl"][1], 3) == 0.607
     eps = 1e-9
     for key in ("sharpe", "psr", "dsr", "min_trl"):
         good, ok = ck.THRESHOLDS[key]
@@ -967,13 +970,13 @@ def test_b2_37_new_lines_order_and_single_result_overall():
     rep = checkup(series(3), n_trials=1, n_resamples=300)
     assert [m.key for m in rep.metrics] == ["sharpe", "max_drawdown", "drawdown_risk", "psr", "dsr", "min_trl",
                                             "bootstrap", "pbo", "spa", "n_effective"]
-    # one result: MinTRL never grades worse than DSR, so the overall verdict is the 0.4.0 one
+    # one result: MinTRL grades exactly like DSR, so the overall verdict is the 0.4.0 one
     for seed in range(12):
         for mu in (-0.0005, 0.0005, 0.001, 0.002):
             for t in (120, 250, 600):
                 for trials in (None, 1, 5):
                     r = checkup(series(seed, t, mu), n_trials=trials, n_resamples=100)
-                    assert _RANK[r.metric("min_trl").verdict] <= _RANK[r.metric("dsr").verdict]
+                    assert r.metric("min_trl").verdict == r.metric("dsr").verdict, (seed, mu, t, trials)
                     assert r.overall == _old_overall(r)
                     assert r.metric("spa").verdict == "info" and r.metric("drawdown_risk").verdict == "info"
 
@@ -995,6 +998,7 @@ def test_b2_38_min_trl_line():
             rep = checkup(series(seed, t, 0.0011), n_trials=1, n_resamples=50)
             mt, ds = rep.metric("min_trl"), rep.metric("dsr")
             assert (mt.verdict == "pass") == (ds.verdict == "pass"), (seed, t)
+            assert mt.verdict == ds.verdict, (seed, t)  # caution limits agree too (review 050)
             if mt.detail["ratio"] and math.isfinite(ds.value):
                 z = 1.6448536269514722 * math.sqrt(mt.detail["ratio"])
                 assert math.isclose(norm.cdf(z), ds.value, rel_tol=1e-9)
@@ -1016,6 +1020,28 @@ def test_b2_38_min_trl_line():
     assert rep.tau >= stats.TAU_IGNORE
     assert rep.metric("min_trl").detail["available"] == max(rep.n_eff, 3.0)
     assert "independent observations" in rep.metric("min_trl").text
+
+
+def test_b2_38b_min_trl_caution_matches_dsr():
+    # review 050: a DSR FAIL next to a MinTRL CAUTION in one report read as a contradiction.
+    # The caution limit (z_0.90 / z_0.95)^2 makes the three MinTRL verdicts the DSR verdicts.
+    from scipy.stats import norm
+    seen = set()
+    for seed in range(40):
+        for mu in (0.0006, 0.0008, 0.001):
+            for trials in (None, 1, 3):
+                rep = checkup(series(seed, 400, mu), n_trials=trials, n_resamples=50)
+                mt, ds = rep.metric("min_trl"), rep.metric("dsr")
+                assert mt.verdict == ds.verdict, (seed, mu, trials, ds.value, mt.detail["ratio"])
+                if 0.80 < ds.value < 0.95 and trials == 1:
+                    seen.add(ds.verdict)
+                    z = norm.ppf(0.95) * math.sqrt(mt.detail["ratio"])
+                    assert math.isclose(norm.cdf(z), ds.value, rel_tol=1e-9)
+    assert seen == {"caution", "fail"}  # both sides of the 0.90 limit were exercised
+    # the ratio at DSR = 0.90 is the caution limit, on both sides of it
+    good, ok = ck.THRESHOLDS["min_trl"]
+    assert grade("min_trl", ok) == grade("dsr", 0.90) == "caution"
+    assert grade("min_trl", ok * (1 - 1e-9)) == grade("dsr", 0.90 - 1e-9) == "fail"
 
 
 # ---- B2.39 SPA line

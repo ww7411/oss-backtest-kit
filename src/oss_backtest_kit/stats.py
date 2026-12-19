@@ -146,8 +146,8 @@ def min_trl(returns, benchmark_sharpe=0.0, prob=0.95):
     and kurtosis that would be needed for :func:`psr` against
     ``benchmark_sharpe`` to reach ``prob``:
     ``1 + (1 - skew * SR + (kurt - 1) / 4 * SR^2) * (z_prob / (SR - SR*))^2``,
-    with raw (non-excess) kurtosis as in :func:`psr`. So
-    ``psr(returns, benchmark_sharpe, n_obs=min_trl(...))`` equals ``prob``.
+    with raw (non-excess) kurtosis as in :func:`psr`. So, when the result is
+    finite, ``psr(returns, benchmark_sharpe, n_obs=min_trl(...))`` equals ``prob``.
 
     Returns ``inf`` when the Sharpe ratio is not above the benchmark (no length
     of record is enough) and NaN for fewer than 3 observations or zero

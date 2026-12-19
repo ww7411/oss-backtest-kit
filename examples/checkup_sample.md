@@ -51,7 +51,7 @@ The thresholds are conventions from the literature and practice, not guarantees.
 | DSR | 0.95 or more | 0.90 to below 0.95 | below 0.90 |
 | PBO | 0.20 or less | above 0.20 to 0.50 | above 0.50 |
 | Sharpe 95% interval | lower end above 0 | range includes 0, estimate above 0 | upper end at or below 0, or estimate at or below 0 |
-| MinTRL (record available / needed) | 1.00 or more | 0.50 to below 1.00 | below 0.50, or not reachable |
+| MinTRL (record available / needed) | 1.00 or more | 0.607 to below 1.00 | below 0.607, or not reachable |
 | SPA p-value | 0.05 or less | above 0.05 to 0.10 | above 0.10 |
 | Max drawdown, drawdown risk, effective trials | no verdict |  |  |
 

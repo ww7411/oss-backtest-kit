@@ -49,7 +49,7 @@ def _threshold_rows(rep):
     if "min_trl" in t:
         good, ok = t["min_trl"]
         rows.append(("MinTRL (record available / needed)", "%.2f or more" % good,
-                     "%.2f to below %.2f" % (ok, good), "below %.2f, or not reachable" % ok))
+                     "%.3f to below %.2f" % (ok, good), "below %.3f, or not reachable" % ok))
     if "spa" in t:
         good, ok = t["spa"]
         rows.append(("SPA p-value", "%.2f or less" % good, "above %.2f to %.2f" % (good, ok), "above %.2f" % ok))

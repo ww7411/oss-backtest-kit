@@ -458,7 +458,9 @@ def _spa_cases():
 # Offline cross-check against arch 9.0 (arch.bootstrap.SPA, benchmark losses 0, model losses -returns,
 # bootstrap="circular", block_size=5, reps=20000, seed=0), run once on a development machine; arch is
 # not a dependency. Non-studentised (Reality Check, upper) p-values agree exactly (same random draws);
-# arch 9.0 re-studentises inside every resample, which this module does not, so SPA p-values differ a little.
+# for SPA, arch 9.0 (default nested=False) studentises with a kernel estimate of the long-run variance
+# matched to the bootstrap, while this module uses the standard deviation over the resamples, so the
+# SPA p-values differ a little.
 ARCH_RC_UPPER = {"noise40": 0.98045, "edge40": 0.0162, "mixed5": 0.02115}
 ARCH_SPA = {"noise40": (0.8975, 0.9659, 0.9729), "edge40": (0.0305, 0.0510, 0.0539),
             "mixed5": (0.0140, 0.0198, 0.0241)}  # lower, consistent, upper

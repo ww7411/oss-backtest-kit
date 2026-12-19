@@ -133,6 +133,9 @@ def test_b3_5_matrix_names_and_html_words(monkeypatch):
     rows = {r[0]: r for r in rp._threshold_rows(checkup(edge()))}
     assert rows["PSR"] == ("PSR", "0.95 or more", "0.90 to below 0.95", "below 0.90")
     assert rows["PBO"] == ("PBO", "0.20 or less", "above 0.20 to 0.50", "above 0.50")
+    # MinTRL caution limit (z_0.90 / z_0.95)^2 = 0.607, the ratio at which DSR is 0.90
+    assert rows["MinTRL (record available / needed)"] == ("MinTRL (record available / needed)", "1.00 or more",
+                                                          "0.607 to below 1.00", "below 0.607, or not reachable")
     # labels, values and sentences are escaped whatever their source
     r = checkup(edge())
     r.metrics[0].label, r.metrics[0].shown = "<i>lab</i>", "<u>v</u>"

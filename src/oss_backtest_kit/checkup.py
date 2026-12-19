@@ -22,6 +22,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.stats import norm
 
 from . import stats
 from ._cli import _loader_args, main
@@ -37,7 +38,9 @@ THRESHOLDS = {  # key: (pass at, caution at); see docs/SPEC_B.md for the basis
     "psr": (0.95, 0.90),
     "dsr": (0.95, 0.90),
     "pbo": (0.20, 0.50),    # lower is better: value <= first = pass, <= second = caution
-    "min_trl": (1.0, 0.5),  # record available / record needed (MinTRL), higher is better
+    # record available / record needed (MinTRL), higher is better. Both limits match DSR's: the ratio is
+    # (z_DSR / z_0.95)^2, so ratio >= 1 <=> DSR >= 0.95 and ratio >= (z_0.90 / z_0.95)^2 (0.607) <=> DSR >= 0.90
+    "min_trl": (1.0, float((norm.ppf(0.90) / norm.ppf(0.95)) ** 2)),
     "spa": (0.05, 0.10),    # SPA p-value, lower is better
 }
 LOWER_IS_BETTER = ("pbo", "spa")

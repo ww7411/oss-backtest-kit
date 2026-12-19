@@ -1,8 +1,8 @@
 # Scan report
 
-The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the 0.4.0 release candidate on 2026-12-03 and passed.
+The scan covers the public files listed in `SHA256SUMS` and the checksum list itself. The scans were rerun for the 0.5.0 release candidate on 2026-12-19 and passed.
 
-Of the 59 public text files in the updated checksum list, 57 are ASCII. The two UTF-8 exceptions are the Chinese translation and the first line of the English README. The checksum list itself is ASCII. The listed binary assets are three PNG and four Feather files. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
+Of the 60 public text files in the updated checksum list, 58 are ASCII. The two UTF-8 exceptions are the Chinese translation and the first line of the English README. The checksum list itself is ASCII. The listed binary assets are three PNG and four Feather files. Personal paths, internal materials and credential values: none. Fixture configurations have empty credentials; balances, quantities, prices and strategy parameters belong to the documented invented or dry-run examples, not live accounts. Notebook outputs are empty; PNG chunks contain no metadata.
 
 ## 1. Forbidden terms, absolute paths, network and sensitive-looking words
 
@@ -28,7 +28,7 @@ Pictures (`examples/equity_psr_dsr.png`, `examples/checkup_preview.png`, `docs/s
 
 Check: every commit to be pushed has the project identity (`oss-backtest-kit`, with the GitHub no-reply address of that name) as both author and committer, verified with `git log --format='%an %ae | %cn %ce'`. No personal name or address may appear. The check is run on the public repository before any push.
 
-Result (2026-12-03): the public history and 0.4.0 candidate use the project identity for both author and committer.
+Result (2026-12-19): the public history and 0.5.0 candidate use the project identity for both author and committer.
 
 ## 4. Numeric literals in src/ (other than 0, 1, 2)
 
@@ -41,6 +41,7 @@ Scanned with Python's standard lexer module (the lexer); every numeric literal w
 - Checkup and loaders (new in 0.2.0): grade thresholds (0.95 / 0.90 for PSR and DSR, 0.20 / 0.50 for PBO, Sharpe 1.0 / 0.5), observation limits (30 minimum, 180 for a pass), 100 for percent display, bootstrap defaults (2000, block 5), loader safety limits (5 million CSV rows, 128 MiB of freqtrade JSON, a 20-year span limit, 80% date overlap, 16 minimum days), timestamp range 2009 to 2100, 20 names listed in a report; serial dependence: 1.5 for the autocorrelation time below which rows count as independent, 3 as the smallest effective sample, 4 as the fewest bootstrap blocks. They are conventions from the literature or input guards.
 - Synthetic demo (new in 0.3.0): seed 0, 40 noise variants, 365 daily observations and scale 0.01; the preview uses the same invented inputs.
 - CSV timestamp parsing (0.4.0): integer nanosecond conversion, up to nine fractional digits, and offset minute bounds.
+- Checkup additions (0.5.0): MinTRL grade limits 1.0 / 0.5 (record available / needed), SPA p-value limits 0.05 / 0.10, the 0.95 default probability of `stats.min_trl`, 3 as the fewest observations for `min_trl` and `spa_test`, and the bootstrap defaults (2000 resamples, block 5) and S=8 CSCV blocks repeated in `spa_test` and `cscv_detail`; the drawdown risk line reuses the existing bootstrap quantiles.
 - Nothing here is a tuned trading parameter.
 
 ```
@@ -52,26 +53,37 @@ src/oss_backtest_kit/_disclosure.py:6: 5
 src/oss_backtest_kit/_disclosure.py:19: 100
 src/oss_backtest_kit/_disclosure.py:42: 10
 src/oss_backtest_kit/_disclosure.py:58: 3
-src/oss_backtest_kit/checkup.py:32: 0.5
-src/oss_backtest_kit/checkup.py:33: 0.95
-src/oss_backtest_kit/checkup.py:33: 0.90
-src/oss_backtest_kit/checkup.py:34: 0.95
-src/oss_backtest_kit/checkup.py:34: 0.90
-src/oss_backtest_kit/checkup.py:35: 0.20
-src/oss_backtest_kit/checkup.py:35: 0.50
-src/oss_backtest_kit/checkup.py:37: 30
-src/oss_backtest_kit/checkup.py:38: 180
-src/oss_backtest_kit/checkup.py:39: 30
-src/oss_backtest_kit/checkup.py:206: 100
-src/oss_backtest_kit/checkup.py:209: 100
-src/oss_backtest_kit/checkup.py:210: 100
-src/oss_backtest_kit/checkup.py:216: 0.999
-src/oss_backtest_kit/checkup.py:216: 100
-src/oss_backtest_kit/checkup.py:246: 4
-src/oss_backtest_kit/checkup.py:294: 2000
-src/oss_backtest_kit/checkup.py:294: 5
-src/oss_backtest_kit/checkup.py:322: 3.0
-src/oss_backtest_kit/checkup.py:351: 0.05
+src/oss_backtest_kit/checkup.py:36: 0.5
+src/oss_backtest_kit/checkup.py:37: 0.95
+src/oss_backtest_kit/checkup.py:37: 0.90
+src/oss_backtest_kit/checkup.py:38: 0.95
+src/oss_backtest_kit/checkup.py:38: 0.90
+src/oss_backtest_kit/checkup.py:39: 0.20
+src/oss_backtest_kit/checkup.py:39: 0.50
+src/oss_backtest_kit/checkup.py:40: 0.5
+src/oss_backtest_kit/checkup.py:41: 0.05
+src/oss_backtest_kit/checkup.py:41: 0.10
+src/oss_backtest_kit/checkup.py:44: 30
+src/oss_backtest_kit/checkup.py:45: 180
+src/oss_backtest_kit/checkup.py:46: 30
+src/oss_backtest_kit/checkup.py:223: 100
+src/oss_backtest_kit/checkup.py:226: 100
+src/oss_backtest_kit/checkup.py:227: 100
+src/oss_backtest_kit/checkup.py:233: 0.999
+src/oss_backtest_kit/checkup.py:233: 100
+src/oss_backtest_kit/checkup.py:264: 4
+src/oss_backtest_kit/checkup.py:274: 100
+src/oss_backtest_kit/checkup.py:274: 100
+src/oss_backtest_kit/checkup.py:277: 100
+src/oss_backtest_kit/checkup.py:277: 100
+src/oss_backtest_kit/checkup.py:300: 1e-12
+src/oss_backtest_kit/checkup.py:303: 100
+src/oss_backtest_kit/checkup.py:314: 4
+src/oss_backtest_kit/checkup.py:350: 100
+src/oss_backtest_kit/checkup.py:390: 2000
+src/oss_backtest_kit/checkup.py:390: 5
+src/oss_backtest_kit/checkup.py:418: 3.0
+src/oss_backtest_kit/checkup.py:449: 0.05
 src/oss_backtest_kit/data/__main__.py:63: 4
 src/oss_backtest_kit/data/_http.py:59: 64
 src/oss_backtest_kit/data/_http.py:59: 1024
@@ -168,37 +180,49 @@ src/oss_backtest_kit/loaders/matrix.py:11: 16
 src/oss_backtest_kit/loaders/matrix.py:12: 0.8
 src/oss_backtest_kit/loaders/matrix.py:86: 100
 src/oss_backtest_kit/loaders/matrix.py:86: 100
-src/oss_backtest_kit/report.py:21: 20
-src/oss_backtest_kit/report.py:68: 100.0
-src/oss_backtest_kit/report.py:68: 3
-src/oss_backtest_kit/report.py:68: 4
-src/oss_backtest_kit/report.py:68: 5
-src/oss_backtest_kit/stats.py:23: 0.5772156649015329
-src/oss_backtest_kit/stats.py:24: 365.25
-src/oss_backtest_kit/stats.py:25: 1.5
-src/oss_backtest_kit/stats.py:54: 16
-src/oss_backtest_kit/stats.py:96: 3
-src/oss_backtest_kit/stats.py:111: 3
-src/oss_backtest_kit/stats.py:115: 3
-src/oss_backtest_kit/stats.py:116: 4
-src/oss_backtest_kit/stats.py:117: 1e-12
-src/oss_backtest_kit/stats.py:117: 4.0
-src/oss_backtest_kit/stats.py:178: 3
-src/oss_backtest_kit/stats.py:198: 8
-src/oss_backtest_kit/stats.py:217: 8
-src/oss_backtest_kit/stats.py:225: 4
-src/oss_backtest_kit/stats.py:234: 1e-12
-src/oss_backtest_kit/stats.py:248: 0.5
-src/oss_backtest_kit/stats.py:252: 1.959963984540054
-src/oss_backtest_kit/stats.py:259: 4.0
-src/oss_backtest_kit/stats.py:263: 2000
-src/oss_backtest_kit/stats.py:263: 5
-src/oss_backtest_kit/stats.py:297: 0.5
-src/oss_backtest_kit/stats.py:297: 0.95
-src/oss_backtest_kit/stats.py:298: 0.05
-src/oss_backtest_kit/stats.py:298: 0.5
-src/oss_backtest_kit/stats.py:308: 2000
-src/oss_backtest_kit/stats.py:308: 5
-src/oss_backtest_kit/stats.py:308: 0.95
-src/oss_backtest_kit/stats.py:346: 3
+src/oss_backtest_kit/report.py:23: 20
+src/oss_backtest_kit/report.py:77: 100.0
+src/oss_backtest_kit/report.py:77: 3
+src/oss_backtest_kit/report.py:77: 4
+src/oss_backtest_kit/report.py:77: 5
+src/oss_backtest_kit/report.py:205: 3
+src/oss_backtest_kit/report.py:205: 4
+src/oss_backtest_kit/report.py:205: 5
+src/oss_backtest_kit/stats.py:26: 0.5772156649015329
+src/oss_backtest_kit/stats.py:27: 365.25
+src/oss_backtest_kit/stats.py:28: 1.5
+src/oss_backtest_kit/stats.py:57: 16
+src/oss_backtest_kit/stats.py:99: 3
+src/oss_backtest_kit/stats.py:114: 3
+src/oss_backtest_kit/stats.py:125: 3
+src/oss_backtest_kit/stats.py:126: 4
+src/oss_backtest_kit/stats.py:132: 1e-12
+src/oss_backtest_kit/stats.py:132: 4.0
+src/oss_backtest_kit/stats.py:142: 0.95
+src/oss_backtest_kit/stats.py:164: 3
+src/oss_backtest_kit/stats.py:227: 3
+src/oss_backtest_kit/stats.py:247: 8
+src/oss_backtest_kit/stats.py:266: 8
+src/oss_backtest_kit/stats.py:272: 8
+src/oss_backtest_kit/stats.py:301: 4
+src/oss_backtest_kit/stats.py:311: 1e-12
+src/oss_backtest_kit/stats.py:325: 0.5
+src/oss_backtest_kit/stats.py:333: 3
+src/oss_backtest_kit/stats.py:350: 2000
+src/oss_backtest_kit/stats.py:395: 3
+src/oss_backtest_kit/stats.py:396: 5
+src/oss_backtest_kit/stats.py:400: 3
+src/oss_backtest_kit/stats.py:401: 3
+src/oss_backtest_kit/stats.py:436: 1.959963984540054
+src/oss_backtest_kit/stats.py:443: 4.0
+src/oss_backtest_kit/stats.py:447: 2000
+src/oss_backtest_kit/stats.py:447: 5
+src/oss_backtest_kit/stats.py:481: 0.5
+src/oss_backtest_kit/stats.py:481: 0.95
+src/oss_backtest_kit/stats.py:482: 0.05
+src/oss_backtest_kit/stats.py:482: 0.5
+src/oss_backtest_kit/stats.py:492: 2000
+src/oss_backtest_kit/stats.py:492: 5
+src/oss_backtest_kit/stats.py:492: 0.95
+src/oss_backtest_kit/stats.py:530: 3
 ```

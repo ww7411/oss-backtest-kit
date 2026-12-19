@@ -12,7 +12,7 @@ English: [README.md](README.md)
 安装已发布的版本，即可生成合成数据演示报告。无需准备结果文件，也无需安装 matplotlib。
 
 ```bash
-python -m pip install oss-backtest-kit==0.3.0
+python -m pip install oss-backtest-kit==0.4.0
 python -m oss_backtest_kit.checkup --demo --html report.html
 ```
 
@@ -32,7 +32,7 @@ python -m oss_backtest_kit.checkup my_result.zip --trials 20 --html report.html
 
 在本地打开 `report.html`。如果输入是 CSV，在同一条命令中填入 CSV 路径即可。体检不会下载任何内容，也无需账号。详见下文的[回测结果输入速查](#回测结果输入速查)。
 
-想用 Colab？[运行快速入门笔记本](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb)，安装 0.3.0 后，先查看合成数据的体检报告，再学习回测引擎教程。
+想用 Colab？[运行快速入门笔记本](https://colab.research.google.com/github/ww7411/oss-backtest-kit/blob/main/examples/quickstart.ipynb)，安装 0.4.0 后，先查看合成数据的体检报告，再学习回测引擎教程。
 
 要查看真实导出文件的例子，可以[复现 freqtrade 2026.10 期货回测体检](https://github.com/ww7411/oss-backtest-kit/blob/main/examples/freqtrade_checkup.md)。其中有 43 个日收益率，单份结果的 PBO 显示为 `n/a`，回撤按已实现净值计算。
 
@@ -58,7 +58,7 @@ date,equity
 
 - **`--trials`** 应计入试过的每个版本，包括已丢弃或未保存的版本。仅数已保存的文件可能低估尝试次数。未提供总数时，总评最高为 CAUTION（需谨慎）。
 - **PBO** 需要多份覆盖同一时期的候选结果，且至少有 30 个共同日期的日收益率。将各版本的结果各存为一个文件，放入同一文件夹，以该文件夹为输入。只有一份结果时，PBO 显示为 `n/a`。
-- **退出码** `0` 表示已生成报告，即使总评为 FAIL 也是如此。`2` 表示参数、输入或报告写入出错，也包括输入数据不足。具体原因见 stderr（标准错误输出）。
+- **退出码** `0` 表示已生成报告，即使总评为 FAIL 也是如此。`2` 表示参数、输入或报告写入出错，也包括输入数据不足。具体原因见 stderr（标准错误输出）。从 0.5.0 起，加 `--fail-on fail`（或 `caution`）时，总评为 FAIL（或 CAUTION 及更差）会以 `1` 退出，方便 CI 使用；不加此选项时退出码不变。
 
 [![CI](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/oss-backtest-kit.svg)](https://pypi.org/project/oss-backtest-kit/)
@@ -83,7 +83,7 @@ date,equity
 
 这是一套用于研究加密资产策略的小型工具包，分为四部分。
 
-1. **多重检验统计**（`oss_backtest_kit.stats`）提供 Sharpe、Probabilistic Sharpe Ratio（PSR）、Deflated Sharpe Ratio（DSR）、Probability of Backtest Overfitting（CSCV）、有效试验次数、circular block bootstrap（循环分块自助法）和 Wilson 区间。
+1. **多重检验统计**（`oss_backtest_kit.stats`）提供 Sharpe、Probabilistic Sharpe Ratio（PSR）、Deflated Sharpe Ratio（DSR）、Minimum Track Record Length（MinTRL，最短记录长度）、Probability of Backtest Overfitting（CSCV）、Hansen SPA 检验和 White Reality Check、有效试验次数、circular block bootstrap（循环分块自助法）和 Wilson 区间。
 2. **公共数据下载与校验**（`oss_backtest_kit.data`）获取 Binance 公共归档文件，逐个核对已公布的 SHA-256 校验和，记录文件清单，并检查 K 线是否连续。REST 辅助工具可将最近几天的数据导出为单独的 CSV 文件，回测引擎不读取这些文件。
 3. **由配置驱动的简易回测引擎**（`oss_backtest_kit.engine`）用于永续合约投资组合，包含资金费用和两档成本模型。
 4. **过拟合体检**（`oss_backtest_kit.checkup`，读取器位于 `oss_backtest_kit.loaders`）读取其他工具的回测结果（freqtrade 结果文件、CSV 或数组），生成 Markdown 或 HTML 报告。
@@ -94,7 +94,7 @@ date,equity
 
 ## 项目状态
 
-0.4.0 是候选发布版本。0.3.0 已在 PyPI 发布。项目持续维护，欢迎提交错误报告和 pull request（拉取请求）。在 1.0 之前，API 仍可能变动。详见 [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md)。
+0.5.0 是候选发布版本。0.4.0 已在 PyPI 发布；JSON 报告、`--fail-on` 以及 MinTRL、SPA、回撤风险三行需要 0.5.0。项目持续维护，欢迎提交错误报告和 pull request（拉取请求）。在 1.0 之前，API 仍可能变动。详见 [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md)。
 
 ## 环境要求与安装
 
@@ -183,7 +183,7 @@ python3 examples/checkup_demo.py
 在命令行中检查自己的回测结果：
 
 ```
-python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report out.md] [--html out.html]
+python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report out.md] [--html out.html] [--json out.json] [--fail-on fail]
 ```
 
 如果读取器提示需要更多信息，可通过选项补充。freqtrade 文件包含多个策略时用 `--strategy NAME`，文件未注明初始余额时用 `--starting-balance X`。对于 CSV 文件，可使用 `--time-col NAME`、`--value-col NAME` 和 `--kind returns|equity`。输入文件夹时，会读取其中每个文件的每个策略。
@@ -191,8 +191,10 @@ python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report 
 - 可输入 freqtrade 回测结果（`.json` 或 `.zip`）。根据格式文档和测试样例，支持 freqtrade 2021.1 至 2026.10 的格式。仅对 freqtrade 2026.10 这一个版本用真实结果做过验证，包括一次现货回测和一次含多空交易的期货回测（`tests/data/real_freqtrade_2026_10/`、`tests/data/real_freqtrade_2026_10_futures/`）。具体验证范围见 `docs/SPEC_B.md`。也可输入含日期列和收益率列（或净值曲线）的 CSV，或输入文件夹，其中每组参数对应一个这样的文件。在 Python 中，还可传入 NumPy 数组或 pandas Series（pandas 为可选依赖，工具包本身从不导入它）。
 - `--trials N` 表示实际试过的版本总数，**包括没有保存的版本**。省略此项时，会使用结果文件数，报告会注明这一点。N 过小会让 DSR 对多次尝试的惩罚过轻。只有一份结果且未给出 `--trials` 时，无法做去偏调整，DSR 一栏会注明无法判断，总评最高为 CAUTION。只有确实只试过一个版本时，才应传入 `--trials 1`。有多份结果但未给出 `--trials` 时，结果数量只是尝试次数的下限，因此总评同样最高为 CAUTION。
 - 当相邻日期的收益率存在依赖关系（例如连续多天的值相近）时，数据提供的证据少于行数所暗示的证据。报告会在 `Serial dependence`（序列依赖）一项中估算多少行才相当于一个独立观测值，并以这个有效样本量评定 PSR、DSR、样本量规则和 bootstrap（自助法）的结果。
-- 有两份或更多结果时，报告还会给出 PBO（Probability of Backtest Overfitting）。Sharpe、PSR、DSR 和自助法各栏描述的都是 Sharpe 最高的那个版本，或你通过 `--select` 指定的版本。
-- 退出状态 0 表示体检已运行，无论结论如何。2 表示无法检查输入，具体原因见 stderr。
+- 有两份或更多结果时，报告还会给出 PBO（Probability of Backtest Overfitting，并说明选中的版本在未见过的那一半数据上亏钱的比例）和 SPA 检验（Hansen 的数据窥探检验：保存的结果中最好的那个，会不会只是运气？）。Sharpe、PSR、DSR 和自助法各栏描述的都是 Sharpe 最高的那个版本，或你通过 `--select` 指定的版本。
+- MinTRL（最短记录长度）表示：Sharpe 如此的一段记录，在去偏后要达到 95% 置信度需要多少个观测值。它与 DSR 同时通过，回答"还需要多长的记录"。回撤风险（INFO）是自助法重抽样下最大回撤的中位数和第 95 百分位数。
+- `--json out.json` 会同时把报告写成 JSON（`--json -` 则改为在屏幕上输出 JSON，不输出 Markdown）。字段说明、全部公式和参考文献见 [docs/METHODS.md](https://github.com/ww7411/oss-backtest-kit/blob/main/docs/METHODS.md)。
+- 退出状态 0 表示体检已运行，无论结论如何。2 表示无法检查输入，具体原因见 stderr。加 `--fail-on fail`（或 `--fail-on caution`）时，总评为 FAIL（或 CAUTION、FAIL）则退出状态为 1，报告照常写出。默认的 `--fail-on never` 保持 0。
 
 阅读报告时，每一行都有文字结论和一句说明。结论包括 PASS（通过）、CAUTION（需谨慎）、FAIL（未通过），回撤等事实性信息则标记为 INFO（信息）。每份报告底部都会列出阈值。如果试过多个版本，请先读 DSR 和 PBO 两行。PSR 和自助法区间均未针对择优选取版本做校正。少于 180 个观测值一定无法通过，少于 30 个则拒绝检查。报告也会给出备注，例如指出数据并非按日记录，或观测非常稀疏。
 
@@ -206,13 +208,47 @@ print(report.overall)            # "pass", "caution" or "fail": the worst line
 print(report.to_markdown())      # or report.to_html() for one self-contained file
 ```
 
+在 CI（GitHub Actions）中，保存的结果未通过体检时让任务失败：
+
+```yaml
+- run: python -m pip install oss-backtest-kit==0.5.0
+- run: python -m oss_backtest_kit.checkup results/ --trials 30 --json checkup.json --fail-on fail
+```
+
+### 从其他工具迁移
+
+每份结果导出一个 CSV（`date,equity` 或 `date,return`），然后对这个文件或装有这些文件的文件夹运行体检。`--trials` 填你试过的全部版本数。
+
+backtesting.py（用 backtesting 0.6.6 测试过）：净值曲线在 `stats["_equity_curve"]` 中。取每天最后一个值，没有 K 线的日子沿用前一天的值，使各点间隔均匀：
+
+```python
+stats = Backtest(data, MyStrategy, cash=10_000, commission=.002).run()
+equity = stats["_equity_curve"]["Equity"].resample("D").last().ffill()
+equity.rename("equity").to_csv("equity.csv", index_label="date")
+```
+
+做参数扫描时，对每个版本调用 `bt.run(**params)`，把每条曲线写到同一文件夹下各自的文件中（`results/sma_5_20.csv` 等）。
+
+backtrader（用 backtrader 1.9.78.123 测试过）：在 `run()` 之前加上 `TimeReturn` 分析器，再保存它的日收益率：
+
+```python
+cerebro.addanalyzer(bt.analyzers.TimeReturn, _name="daily", timeframe=bt.TimeFrame.Days)
+strat = cerebro.run()[0]
+returns = pd.Series(strat.analyzers.daily.get_analysis())
+returns.rename("return").to_csv("returns.csv", index_label="date")
+```
+
+freqtrade：直接传入结果 zip（见上面的速查）。要检查策略有没有前视偏差（look-ahead），请用 freqtrade 自带的 `lookahead-analysis` 命令；本体检不检测前视偏差。
+
+其他工具（vectorbt、zipline、电子表格）：任何按日的 `date,equity` 或 `date,return` CSV 都可以；这些没有测试过。
+
 **这项体检只能降低将过拟合的回测策略投入使用的风险，不能证明策略会赚钱。** 即使每一项检查都通过，实盘仍可能亏损。各项阈值只是惯例，不提供任何保证。详见[免责声明](#免责声明)。
 
 ## 模块
 
 | 模块 | 用途 |
 | --- | --- |
-| `stats` | PSR、DSR、PBO（CSCV）、有效试验次数、分块自助法、Wilson 区间 |
+| `stats` | PSR、DSR、MinTRL、PBO（CSCV）、SPA / Reality Check、有效试验次数、分块自助法、Wilson 区间 |
 | `data.archive` | 下载归档、验证校验和、记录文件清单，以独占创建方式写入新文件 |
 | `data.rest_tail` | 从公共 REST 端点获取近期已收盘的 K 线及资金费率 |
 | `data.check` | 校验清单中的 SHA，检测缺口和重复项 |

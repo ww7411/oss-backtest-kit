@@ -58,7 +58,7 @@ These snippets show the format only. **Fewer than 30 daily returns are refused**
 
 - **`--trials`:** count every version tried, including discarded or unsaved versions. The number of saved files can understate the search. Without a supplied total the report can be at most CAUTION.
 - **PBO:** needs multiple candidate results covering the same period, with at least 30 common daily returns. Put one result per variant in a folder and pass that folder as the input. A single result reports PBO as `n/a`.
-- **Exit codes:** `0` means a report was generated, even when its verdict is FAIL; `2` means a parameter, input or report-writing failure (including insufficient input). See stderr for the specific reason.
+- **Exit codes:** `0` means a report was generated, even when its verdict is FAIL; `2` means a parameter, input or report-writing failure (including insufficient input). See stderr for the specific reason. From 0.5.0, `--fail-on fail` (or `caution`) makes a FAIL (or CAUTION and worse) exit with `1`, for CI; without it the exit codes are unchanged.
 
 [![CI](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/ww7411/oss-backtest-kit/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/oss-backtest-kit.svg)](https://pypi.org/project/oss-backtest-kit/)
@@ -83,7 +83,7 @@ Individual researchers and students who write their own strategies in Python and
 
 A small research toolkit for crypto strategies, in four parts:
 
-1. **Multiple-testing statistics** (`oss_backtest_kit.stats`): Sharpe, Probabilistic Sharpe Ratio (PSR), Deflated Sharpe Ratio (DSR), Probability of Backtest Overfitting (CSCV), effective number of trials, circular block bootstrap, Wilson intervals.
+1. **Multiple-testing statistics** (`oss_backtest_kit.stats`): Sharpe, Probabilistic Sharpe Ratio (PSR), Deflated Sharpe Ratio (DSR), Minimum Track Record Length (MinTRL), Probability of Backtest Overfitting (CSCV), Hansen's SPA test and White's Reality Check, effective number of trials, circular block bootstrap, Wilson intervals.
 2. **Public data download and verification** (`oss_backtest_kit.data`): fetches Binance public archive files, verifies each against its published SHA-256 checksum, records a manifest, and checks bar continuity. A REST helper exports the most recent days as separate CSV files (not loaded by the engine).
 3. **A simple, config-driven backtest engine** (`oss_backtest_kit.engine`) for a portfolio of perpetual futures, with funding and a two-level cost model.
 4. **An overfitting checkup** (`oss_backtest_kit.checkup`, with readers in `oss_backtest_kit.loaders`): reads backtest results from other tools (freqtrade result files, CSV, arrays) and writes a Markdown or HTML report.
@@ -94,7 +94,7 @@ This project is for **research and education only**. It is **not investment advi
 
 ## Status
 
-Version 0.4.0 is released on PyPI. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
+Version 0.5.0 is a release candidate. Version 0.4.0 is available on PyPI. The JSON report, `--fail-on` and the MinTRL, SPA and drawdown risk lines need 0.5.0. The project is maintained: bug reports and pull requests are welcome. The API may still change before 1.0; see [CHANGELOG.md](https://github.com/ww7411/oss-backtest-kit/blob/main/CHANGELOG.md).
 
 ## Requirements and install
 
@@ -183,7 +183,7 @@ python3 examples/checkup_demo.py
 On your own results, from the command line:
 
 ```
-python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report out.md] [--html out.html]
+python -m oss_backtest_kit.checkup <result file or folder> --trials N [--report out.md] [--html out.html] [--json out.json] [--fail-on fail]
 ```
 
 If the reader asks for more information, give it with a switch: `--strategy NAME` (a freqtrade file that holds several strategies), `--starting-balance X` (a freqtrade file that does not state the starting balance), and for CSV files `--time-col NAME`, `--value-col NAME` and `--kind returns|equity`. A folder reads every strategy of every file in it.
@@ -191,8 +191,10 @@ If the reader asks for more information, give it with a switch: `--strategy NAME
 - The input is a freqtrade backtest result (`.json` or `.zip`; supported from the format documentation and test fixtures for freqtrade 2021.1 to 2026.10; verified on real results of one version only, freqtrade 2026.10: one spot run and one futures run with long and short trades (`tests/data/real_freqtrade_2026_10/`, `tests/data/real_freqtrade_2026_10_futures/`); see `docs/SPEC_B.md` for what was and was not checked), a CSV with a date column and a return column (or an equity curve), or a folder holding one such file per parameter set. In Python you can also pass a NumPy array or a pandas Series (pandas is optional and never imported by the kit).
 - `--trials N` is how many versions you tried in total, **including the ones you did not save**. If you leave it out, the number of result files is used, and the report says so. A too-small N makes the Deflated Sharpe Ratio too kind. With one result and no `--trials`, nothing can be deflated, so the DSR line says it cannot be judged and the overall verdict is at most CAUTION; pass `--trials 1` only if that really was the only version you tried. With several results and no `--trials`, the number of results is only a lower bound, so the overall verdict is also at most CAUTION.
 - Returns that depend on each other from day to day (long runs of similar values) carry less evidence than their row count suggests: the report estimates how many rows make one independent observation (`Serial dependence`) and judges PSR, DSR, the sample-size rule and the bootstrap on that effective count.
-- With two or more results the report also gives PBO (Probability of Backtest Overfitting), and the Sharpe, PSR, DSR and bootstrap lines describe the result with the highest Sharpe (or the one you name with `--select`).
-- Exit status 0 means the checkup ran (whatever the verdict); 2 means the input could not be checked, and the message on stderr says why.
+- With two or more results the report also gives PBO (Probability of Backtest Overfitting, with how often the chosen version lost money on the unseen half) and the SPA test (Hansen's test for data snooping: could the best of the saved results be luck?), and the Sharpe, PSR, DSR and bootstrap lines describe the result with the highest Sharpe (or the one you name with `--select`).
+- MinTRL (Minimum Track Record Length) says how many observations a record with this Sharpe would need for 95% confidence after deflation; it passes exactly when DSR passes and answers "how much longer?". Drawdown risk (INFO) is the median and 95th percentile maximum drawdown over bootstrap resamples.
+- `--json out.json` also writes the report as JSON (`--json -` prints it instead of the Markdown); the fields are listed in [docs/METHODS.md](https://github.com/ww7411/oss-backtest-kit/blob/main/docs/METHODS.md), with every formula and reference.
+- Exit status 0 means the checkup ran (whatever the verdict); 2 means the input could not be checked, and the message on stderr says why. With `--fail-on fail` (or `--fail-on caution`) the exit status is 1 when the overall verdict is FAIL (or CAUTION or FAIL); the reports are still written. The default, `--fail-on never`, keeps 0.
 
 How to read the report. Each line has a verdict in words: PASS, CAUTION, FAIL (or INFO for facts such as the drawdown) and one sentence. The thresholds are printed at the bottom of every report. Read the DSR and PBO lines first when you tried several versions: PSR and the bootstrap interval are not corrected for picking the best one. Fewer than 180 observations can never pass, and fewer than 30 are refused. The report also lists notes, for example when the data is not daily or very sparse.
 
@@ -206,13 +208,47 @@ print(report.overall)            # "pass", "caution" or "fail": the worst line
 print(report.to_markdown())      # or report.to_html() for one self-contained file
 ```
 
+In CI (GitHub Actions), fail the job when a saved result fails the checkup:
+
+```yaml
+- run: python -m pip install oss-backtest-kit==0.5.0
+- run: python -m oss_backtest_kit.checkup results/ --trials 30 --json checkup.json --fail-on fail
+```
+
+### Coming from another tool
+
+Export one CSV per result (`date,equity` or `date,return`), then run the checkup on the file or on a folder of them. Pass every version you tried as `--trials`.
+
+backtesting.py (tested with backtesting 0.6.6): the equity curve is in `stats["_equity_curve"]`. Take the last value of each day and carry it over days without bars, so the points are evenly spaced:
+
+```python
+stats = Backtest(data, MyStrategy, cash=10_000, commission=.002).run()
+equity = stats["_equity_curve"]["Equity"].resample("D").last().ffill()
+equity.rename("equity").to_csv("equity.csv", index_label="date")
+```
+
+For a parameter sweep, call `bt.run(**params)` for each version and write each curve to its own file in one folder (`results/sma_5_20.csv`, ...).
+
+backtrader (tested with backtrader 1.9.78.123): add the `TimeReturn` analyzer before `run()` and save its daily returns:
+
+```python
+cerebro.addanalyzer(bt.analyzers.TimeReturn, _name="daily", timeframe=bt.TimeFrame.Days)
+strat = cerebro.run()[0]
+returns = pd.Series(strat.analyzers.daily.get_analysis())
+returns.rename("return").to_csv("returns.csv", index_label="date")
+```
+
+freqtrade: pass the result zip directly (see the quick reference above). To check a strategy for look-ahead bias, use freqtrade's own `lookahead-analysis` command; the checkup does not detect look-ahead.
+
+Other tools (vectorbt, zipline, a spreadsheet): any daily `date,equity` or `date,return` CSV works; these were not tested.
+
 **The checkup only lowers the risk of shipping an overfitted backtest. It cannot show that a strategy will make money**: a result can pass every line and still lose money live, and the thresholds are conventions, not guarantees. See the disclaimer below.
 
 ## Modules
 
 | Module | Purpose |
 | --- | --- |
-| `stats` | PSR, DSR, PBO (CSCV), effective trials, block bootstrap, Wilson interval |
+| `stats` | PSR, DSR, MinTRL, PBO (CSCV), SPA / Reality Check, effective trials, block bootstrap, Wilson interval |
 | `data.archive` | Archive download with checksum verification, manifest, exclusive-create writes |
 | `data.rest_tail` | Recent closed bars and funding from public REST endpoints |
 | `data.check` | Manifest SHA check, gap and duplicate detection |

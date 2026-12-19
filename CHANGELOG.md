@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0
+
+New lines in the checkup, a JSON report and an opt-in failing exit status for CI. Formulas, references and the JSON fields: `docs/METHODS.md`.
+
+- `stats.min_trl`: Minimum Track Record Length (Bailey and Lopez de Prado 2012), the number of observations PSR needs to reach a probability against a benchmark Sharpe; `inf` when the Sharpe is not above the benchmark.
+- `stats.cscv_detail`: the CSCV splits behind PBO, with the share of splits in which the chosen version lost money out of sample (`prob_oos_loss`), its mean out-of-sample / in-sample Sharpe (`oos_is_ratio`) and the degradation slope and R squared. `stats.pbo_cscv` and `stats.pbo_cscv_detail` return the same values as before.
+- `stats.spa_test`: Hansen's SPA test (consistent, lower and upper p-values) and White's Reality Check (`method="rc"`), numpy only, against a zero-return benchmark, with the circular block bootstrap. The Reality Check p-values equal those of the `arch` package (9.0, non-studentised, same block and seed) on the test cases; the SPA p-values are within 0.02 of `arch` (which re-estimates the standard error in each resample). `arch` is not a dependency.
+- Checkup lines: `min_trl` (record available / needed, graded on `(available - 1) / (needed - 1)` with pass at 1.0 and caution at 0.5), `spa` (two or more results; p-value, pass at 0.05, caution at 0.10), and `drawdown_risk` (INFO, no verdict: median and 95th percentile maximum drawdown over bootstrap resamples). The PBO sentence adds the out-of-sample loss share and the OOS / IS Sharpe ratio; the PBO value and verdict are unchanged. Report order: sharpe, max_drawdown, drawdown_risk, psr, dsr, min_trl, bootstrap, pbo, spa, n_effective.
+- `THRESHOLDS` gains the keys `min_trl` and `spa` (the four old keys and values are unchanged); `grade` treats `spa` as lower-is-better like `pbo`.
+- JSON report: `Report.to_dict()` / `Report.to_json()` and `--json PATH` (`--json -` prints JSON instead of Markdown). `schema_version` 1; NaN and infinity are written as `null`. An existing JSON file is not overwritten (exit status 2), as for the other reports.
+- `--fail-on never|caution|fail` (default `never`): with `caution` or `fail`, the checkup exits with status 1 when the overall verdict reaches that level, after writing the reports. Without the option, exit statuses 0 and 2 are unchanged.
+- README: CI example, "Coming from another tool" (CSV export recipes for backtesting.py and backtrader, tested with backtesting 0.6.6 and backtrader 1.9.78.123; a pointer to freqtrade's `lookahead-analysis`), and the Simplified Chinese README now installs 0.4.0.
+
+### When the overall verdict can be stricter than in 0.4.0
+
+- Two or more results: the new SPA line has a verdict, so a SPA p-value above 0.05 can turn an overall PASS into CAUTION, and above 0.10 into FAIL, with every other line unchanged. Without `--trials`, or when the sample is short, sparse or too much was excluded, the SPA line is capped at CAUTION like the others.
+- MinTRL passes exactly when DSR passes and its caution limit (ratio 0.5) is below DSR's (about DSR 0.878 instead of 0.90), so for one result it never makes the overall verdict stricter: one-result verdicts are the same as in 0.4.0. When MinTRL is not reachable (Sharpe at or below the DSR benchmark) the DSR line already fails.
+- The drawdown risk line has no verdict and does not change the overall verdict.
+
+### Other visible changes
+
+- Reports are longer: three more lines and two more threshold rows ("MinTRL (record available / needed)", "SPA p-value"); the no-verdict row reads "Max drawdown, drawdown risk, effective trials".
+- The sample report and preview image are regenerated; the preview image shows the first sentence of each line only.
+- Existing tests changed with the new lines: `test_b2_2` (THRESHOLDS has six keys), `test_b3_4` (threshold table row count) and `test_b4_3` (version 0.5.0 as a release candidate; README still installs 0.4.0).
+
 ## 0.4.0
 
 - Returns CSV files now reject rows with the same UTC timestamp, even when their return values differ. Delete duplicate rows or combine returns at that timestamp before importing. Returns at different times on the same day still compound; equity CSV handling is unchanged.

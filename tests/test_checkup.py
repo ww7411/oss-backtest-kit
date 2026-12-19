@@ -1071,3 +1071,56 @@ def test_b2_41_drawdown_risk_line(tmp_path):
     # too long blocks: n/a, still info
     m = checkup(np.repeat([0.01, -0.012], 150), n_trials=1, n_resamples=50).metric("drawdown_risk")
     assert m.shown == "n/a" and m.verdict == "info" and m.value is None and "too long" in m.text
+
+
+# ---- B2.42 command line: --json and --fail-on
+def test_b2_42_cli_json_and_fail_on(tmp_path, capsys):
+    import json
+    from oss_backtest_kit._cli import exit_status
+    good = write_dir(tmp_path, edge(0), "good")          # overall pass with --trials 6, caution without
+    bad = write_dir(tmp_path, noise(0, k=8), "bad")       # overall fail
+    out = tmp_path / "r.json"
+    rc, text, err = run_main([good, "--trials", "6", "--json", str(out)], capsys)
+    assert rc == 0 and err == "" and text.startswith("# Overfitting checkup")
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["schema_version"] == 1 and data["overall"] == "pass" and data["n_trials"] == 6
+    rc, text, _ = run_main([good, "--trials", "6", "--json", "-"], capsys)
+    assert rc == 0 and json.loads(text) == data and text == out.read_text(encoding="utf-8")
+    # exit status: 0 by default whatever the verdict; 1 only when --fail-on is reached
+    cases = {("pass", "never"): 0, ("pass", "caution"): 0, ("pass", "fail"): 0,
+             ("caution", "never"): 0, ("caution", "caution"): 1, ("caution", "fail"): 0,
+             ("fail", "never"): 0, ("fail", "caution"): 1, ("fail", "fail"): 1}
+    for (overall, fail_on), want in cases.items():
+        assert exit_status(overall, fail_on) == want
+    with pytest.raises(ValueError):
+        exit_status("fail", "always")
+    runs = {"pass": [good, "--trials", "6"], "caution": [good], "fail": [bad, "--trials", "8"]}
+    for overall, argv in runs.items():
+        assert run_main(argv, capsys)[0] == 0
+        for fail_on in ("never", "caution", "fail"):
+            rc, text, _ = run_main(argv + ["--fail-on", fail_on, "--json", "-"], capsys)
+            assert json.loads(text)["overall"] == overall and rc == cases[(overall, fail_on)]
+    # reports are still written when the exit status is 1
+    md = tmp_path / "bad.md"
+    assert run_main([bad, "--trials", "8", "--fail-on", "fail", "--report", str(md)], capsys)[0] == 1
+    assert md.read_text(encoding="utf-8").startswith("# Overfitting checkup")
+    # input errors stay 2, whatever --fail-on says
+    assert run_main([str(tmp_path / "missing.csv"), "--fail-on", "caution"], capsys)[0] == 2
+    with pytest.raises(SystemExit) as e:
+        ck.main([good, "--fail-on", "sometimes"])
+    assert e.value.code == 2
+    # --json may not overwrite an input or name the same file as --report / --html
+    one = write_csv(tmp_path / "one.csv", series(2, 200))
+    rc, _, err = run_main([one, "--json", one], capsys)
+    assert rc == 2 and "overwrite an input file" in err
+    rc, _, err = run_main([one, "--report", str(tmp_path / "x"), "--json", str(tmp_path / "x")], capsys)
+    assert rc == 2 and "--report and --json point to the same output file" in err
+    assert not (tmp_path / "x").exists()
+    # demo: JSON allowed, never overwrites
+    demo = tmp_path / "demo.json"
+    rc, text, _ = run_main(["--demo", "--json", str(demo), "--fail-on", "fail"], capsys)
+    assert rc == 1 and json.loads(demo.read_text(encoding="utf-8"))["demo"] is True
+    rc, _, err = run_main(["--demo", "--json", str(demo)], capsys)
+    assert rc == 2 and "File exists" in err
+    rc, text, _ = run_main(["--demo", "--json", "-"], capsys)
+    assert rc == 0 and json.loads(text)["overall"] == "fail"

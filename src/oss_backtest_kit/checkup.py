@@ -9,8 +9,12 @@ overfitted backtest; it cannot show that a strategy will make money.
 Command line::
 
     python -m oss_backtest_kit.checkup <file or directory> [--trials N]
-        [--report out.md] [--html out.html] [--strategy NAME]
-        [--starting-balance X] [--time-col C] [--value-col C] [--kind returns|equity] [--fill-flat]
+        [--report out.md] [--html out.html] [--json out.json|-] [--fail-on never|caution|fail]
+        [--strategy NAME] [--starting-balance X] [--time-col C] [--value-col C]
+        [--kind returns|equity] [--fill-flat]
+
+Exit status: 0 when the checkup ran, 2 on input errors, and 1 only when
+``--fail-on`` is caution or fail and the overall verdict reaches it.
 """
 
 import math
@@ -27,7 +31,6 @@ from .loaders.matrix import source_info as _source_info
 from . import _disclosure as _dis
 
 __all__ = ["CheckupError", "Metric", "Report", "THRESHOLDS", "checkup", "grade", "grade_bootstrap", "main"]
-# Report JSON and --fail-on: see oss_backtest_kit.report.to_dict and docs/METHODS.md
 
 THRESHOLDS = {  # key: (pass at, caution at); see docs/SPEC_B.md for the basis
     "sharpe": (1.0, 0.5),   # higher is better: value >= first = pass, >= second = caution

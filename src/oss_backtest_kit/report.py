@@ -1,4 +1,4 @@
-"""Markdown and single-file HTML rendering of a checkup Report (spec items B3.x).
+"""Markdown, single-file HTML and JSON rendering of a checkup Report (spec items B3.x).
 
 Everything that came from a file (result names) is escaped. The HTML has inline
 CSS only: no script, no external resource, and a content security policy that
@@ -6,6 +6,8 @@ forbids both.
 """
 
 import html
+import json
+import math
 import re
 
 from . import _disclosure as _dis
@@ -173,3 +175,72 @@ def to_html(rep):
     h += ["</table><p>With fewer than %d observations no line can pass (at most caution); with fewer than %d "
           "the checkup refuses to run.</p></body></html>" % (rep.short_obs, rep.min_obs), ""]
     return "\n".join(h)
+
+
+# ---- JSON (schema_version 1, documented in docs/METHODS.md)
+SCHEMA_VERSION = 1
+_DIRECTION = {"pbo": "lower", "spa": "lower"}
+
+
+def _plain(x):
+    """JSON-safe copy: numpy scalars and arrays to Python, tuples to lists, NaN and infinity to None."""
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    if hasattr(x, "tolist") and not isinstance(x, (str, bytes)):  # numpy array or scalar
+        return _plain(x.tolist())
+    if isinstance(x, bool) or x is None or isinstance(x, (int, str)):
+        return x
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    return str(x)
+
+
+def to_dict(rep):
+    """The report as plain data (numbers unrounded; ``shown`` and ``text`` as in Markdown, unescaped)."""
+    from . import __version__
+
+    cov = None if rep.coverage is None else [
+        {"name": c[0], "kept": c[1], "total": c[2], "before": c[3], "after": c[4], "inside": c[5]}
+        for c in rep.coverage]
+    out = {
+        "schema_version": SCHEMA_VERSION,
+        "tool": "oss-backtest-kit",
+        "version": __version__,
+        "overall": rep.overall,
+        "demo": bool(getattr(rep, "is_demo", False)),
+        "disclaimer": DISCLAIMER,
+        "described": rep.selected,
+        "results": list(rep.names),
+        "n_results": rep.n_results,
+        "n_obs": rep.n_obs,
+        "start": rep.start,
+        "end": rep.end,
+        "n_trials": rep.n_trials,
+        "trials_given": rep.trials_given,
+        "periods_per_year": rep.periods_per_year,
+        "short": rep.short,
+        "sparse": rep.sparse,
+        "active": rep.active,
+        "serial_dependence": {"tau": rep.tau, "n_eff": rep.n_eff},
+        "bootstrap": {"n_resamples": rep.n_resamples, "seed": rep.seed, "block": rep.block,
+                      "block_used": rep.block_used},
+        "basis": rep.basis,
+        "bases": rep.bases,
+        "coverage": cov,
+        "filled": rep.filled,
+        "metrics": [{"key": m.key, "label": m.label, "value": m.value, "shown": m.shown, "verdict": m.verdict,
+                     "text": m.text, "detail": m.detail} for m in rep.metrics],
+        "notes": list(rep.notes),
+        "thresholds": {k: {"pass": v[0], "caution": v[1], "better": _DIRECTION.get(k, "higher")}
+                       for k, v in rep.thresholds.items()},
+        "min_obs": rep.min_obs,
+        "short_obs": rep.short_obs,
+    }
+    return _plain(out)
+
+
+def to_json(rep, indent=2):
+    """Strict JSON text of :func:`to_dict` (no NaN; non-ASCII escaped), ending with a newline."""
+    return json.dumps(to_dict(rep), indent=indent, ensure_ascii=True, allow_nan=False) + "\n"

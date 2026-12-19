@@ -197,3 +197,52 @@ def test_b3_8_coverage_fact_text():
     text = rp._coverage_fact(SimpleNamespace(coverage=rows, selected="me", synthetic=True, start=None, end=None))
     assert text.startswith("common window (undated) to (undated); the described result kept 90 of its 100 returns")
     assert "10 excluded (4 before the window, 3 after it, 3 inside it)" in text and text.endswith("o19 90/90, and 2 more.")
+
+
+# ---- B3.9 JSON
+def _json_reports():
+    from oss_backtest_kit._demo import demo_report
+    a = loaders.from_returns(edge(1)[:, 1], np.datetime64("2023-01-01") + np.arange(400), name="a")
+    b = loaders.from_returns(edge(2)[:, 0], np.datetime64("2023-01-11") + np.arange(400), name="b")
+    dep = np.repeat(np.random.default_rng(3).normal(0.003, 0.01, 100), 4)
+    return [demo_report(), checkup(edge(), n_trials=5), evil_report(), checkup(dep, n_trials=1),
+            checkup(loaders.align_returns([a, b]), n_trials=2, select="a"),
+            checkup(np.repeat([0.01, -0.012], 150), n_trials=1)]
+
+
+def test_b3_9_json_report():
+    import json
+    import math
+    for rep in _json_reports():
+        text = rep.to_json()
+        assert text.endswith("}\n") and text.isascii()
+        assert "NaN" not in text and "Infinity" not in text
+        data = json.loads(text)
+        assert data == rep.to_dict() and json.loads(json.dumps(data, allow_nan=False)) == data
+        assert data["schema_version"] == 1 and data["tool"] == "oss-backtest-kit"
+        assert data["overall"] == rep.overall and data["described"] == rep.selected
+        assert data["results"] == list(rep.names) and data["n_obs"] == rep.n_obs
+        assert [m["key"] for m in data["metrics"]] == [m.key for m in rep.metrics]
+        for got, m in zip(data["metrics"], rep.metrics):
+            assert (got["verdict"], got["shown"], got["text"], got["label"]) == (m.verdict, m.shown, m.text, m.label)
+            if m.value is None or not math.isfinite(m.value):
+                assert got["value"] is None
+            else:
+                assert got["value"] == float(m.value)  # unrounded
+        assert data["notes"] == list(rep.notes)
+        assert data["thresholds"]["pbo"]["better"] == "lower" and data["thresholds"]["dsr"]["better"] == "higher"
+        assert {k: (v["pass"], v["caution"]) for k, v in data["thresholds"].items()} == {
+            k: tuple(v) for k, v in rep.thresholds.items()}
+        assert rep.to_json() == text  # deterministic for the same input and seed
+    demo = _json_reports()[0].to_dict()
+    assert demo["demo"] is True and demo["overall"] == "fail"
+    mt = next(m for m in demo["metrics"] if m["key"] == "min_trl")
+    assert mt["value"] is None and mt["detail"]["needed"] is None and mt["shown"] == "not reachable"
+    # a name is data in JSON: kept exactly, not escaped for Markdown or HTML
+    assert json.loads(evil_report().to_json())["described"] == EVIL
+    aligned = _json_reports()[4].to_dict()
+    assert aligned["coverage"] == [{"name": "a", "kept": 390, "total": 400, "before": 10, "after": 0, "inside": 0},
+                                   {"name": "b", "kept": 390, "total": 400, "before": 0, "after": 10, "inside": 0}]
+    # numpy values and tuples become plain JSON
+    assert rp._plain({"a": np.float64("nan"), "b": (np.int64(2), np.float32(1.5)), 3: np.array([1.0, np.inf])}) == \
+        {"a": None, "b": [2, 1.5], "3": [1.0, None]}

@@ -318,6 +318,7 @@ reason; it never aborts the checkup.
 | B2.39 | SPA line (two or more results): `stats.spa_test` p-value with the checkup's resamples, seed and block, graded with `THRESHOLDS["spa"]` = (0.05, 0.10), lower is better; at most caution when short, sparse, excluded or trials not given; says it only sees saved results; a stats error is an info line; one result is info. Can make the overall verdict of several results stricter (CHANGELOG) | `test_b2_39_spa_line` |
 | B2.40 | PBO line: value and verdict as in 0.4.0; the sentence adds the share of splits in which the chosen version lost money out of sample and the OOS / IS Sharpe ratio; the `stats.cscv_detail` numbers are in `detail` | `test_b2_40_pbo_line_extra` |
 | B2.41 | drawdown risk line: information only, median and 95th percentile of the max drawdown over the same block bootstrap (`stats.block_bootstrap`), the closed-trades caveat for a realised basis, `n/a` when blocks are too long | `test_b2_41_drawdown_risk_line` |
+| B2.42 | command line `--json PATH` writes the JSON report (`-` prints JSON instead of Markdown); `--fail-on` never / caution / fail (default never): exit 1 only when the checkup ran and the overall verdict reaches it, reports still written; input errors stay 2; `--json` cannot overwrite an input or share a path with `--report` / `--html`; with `--demo` it never overwrites | `test_b2_42_cli_json_and_fail_on` |
 | B2.11 | every B2 / B3 test named here exists and every B2 / B3 test is named here (`test_checkup.py`, `test_report.py`, `test_stats.py`) | `test_b2_11_spec_and_tests_agree` |
 
 ## B3. Report (`oss_backtest_kit.report`; `Report.to_markdown()`, `Report.to_html()`)
@@ -343,6 +344,7 @@ CAUTION, FAIL, INFO), never by color alone. At most 20 result names are listed.
 | B3.6 | Markdown does not backslash-escape underscores inside words or the brackets of program-made numbers; names still cannot start markup | `test_b3_6_markdown_does_not_litter_names_and_numbers_with_backslashes` |
 | B3.7 | Facts lines come in a fixed order (`Coverage`, `Equity basis` when known, `Serial dependence`, then `Bootstrap`), the same input and seed give identical bytes, names in them are escaped in HTML and Markdown | `test_b3_7_new_fact_lines`, `test_b3_7_serial_dependence_fact_rounds_down` |
 | B3.8 | the Coverage line of Facts: undated window, kept / total, before / after / inside counts, and `and N more` past 20 other results | `test_b3_8_coverage_fact_text` |
+| B3.9 | `Report.to_dict()` / `to_json()`: strict JSON (no NaN / Infinity, NaN and infinity are `null`), ASCII, schema_version 1, every metric in report order with unrounded value, shown text, verdict, sentence and detail, notes, thresholds with direction, coverage as objects; deterministic; names kept as data | `test_b3_9_json_report` |
 
 ## B4. Example and documentation
 
